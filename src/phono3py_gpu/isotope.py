@@ -6,13 +6,13 @@ from phonopy.phonon.grid import get_neighboring_grid_points
 from phonopy.phonon.tetrahedron_method import get_tetrahedra_relative_gr_grid_address
 
 from phono3py_gpu.backend import batch_size, cupy, host, kernel
-from phono3py_gpu.integration import average_axis
+from phono3py_gpu.integration import average_axis, average_batches
 
 
 class GPUIsotopeSolver(IsotopeScatteringSolver):
     def __init__(self, *args, device_phonons=None, **kwargs):
         super().__init__(*args, **kwargs)
-        # 复用同一 Interaction 的规范声子基底，避免再上传整个网格。
+        # Reuse this Interaction's phonon basis without uploading the grid again.
         self._device_phonons = device_phonons
         self._vertices = None
 
@@ -27,7 +27,8 @@ class GPUIsotopeSolver(IsotopeScatteringSolver):
             f, e = self._device_phonons
         nb = f.shape[1]
         gps = iso.bz_grid.grg2bzg
-        step = batch_size(32 * nb**2, maximum=128)
+        maximum = 2048 if nb <= 12 else 128
+        step = batch_size(32 * nb**2, maximum=maximum)
         mass_variances = cp.asarray(iso.mass_variances)
         outputs = []
         for sigma in self._sigmas:
@@ -71,9 +72,18 @@ class GPUIsotopeSolver(IsotopeScatteringSolver):
                     )
                     if iso._averaging:
                         if iso._average_over_initial_bands():
-                            average_axis(w, iso.phonons.degenerate_ids[grid_point], 1)
-                        for i, gp in enumerate(selected):
-                            average_axis(w[i], iso.phonons.degenerate_ids[gp], 1)
+                            average_batches(
+                                w,
+                                iso.phonons.degenerate_ids[grid_point][None],
+                                axis=1,
+                                batch_axis=0,
+                            )
+                        average_batches(
+                            w,
+                            iso.phonons.degenerate_ids[selected],
+                            axis=2,
+                            batch_axis=0,
+                        )
                 else:
                     delta = f0[None, :, None] - f[ids, None, :]
                     w = cp.exp(-(delta**2) / (2 * sigma * sigma)) / (

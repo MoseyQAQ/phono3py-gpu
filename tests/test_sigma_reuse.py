@@ -1,4 +1,4 @@
-"""多 σ 复用保持各自掩码、部分分支顺序和受显存限制的分组结果。"""
+"""Preserve per-sigma masks, partial-band order, and memory-bounded batch results."""
 
 from copy import deepcopy
 from unittest.mock import patch

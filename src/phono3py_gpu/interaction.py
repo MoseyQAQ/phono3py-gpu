@@ -37,7 +37,11 @@ class InteractionKernel:
         )
         self._fourier = None
         self._tetrahedron = None
-        maximum = int(os.environ.get("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", "64"))
+        # Batch more triplets for small primitive cells to reduce launch overhead.
+        default_batch = 1024 if self.nb <= 12 else 64
+        maximum = int(
+            os.environ.get("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", str(default_batch))
+        )
         if maximum < 1:
             raise ValueError("PHONO3PY_GPU_TRIPLET_BATCH_SIZE must be positive.")
         self.band_block = 32
@@ -135,7 +139,7 @@ class InteractionKernel:
         return result
 
     def _pack_second_leg(self, grid_point, active, width):
-        """仅投影有非零积分支撑的第二条声子支，保留原始能带索引。"""
+        """Pack second-leg bands with nonzero weights, preserving band indices."""
         cp = cupy()
         nb0, nb = active.shape
         selected = cp.empty((nb0, nb), dtype=cp.int32)

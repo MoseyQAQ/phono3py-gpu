@@ -319,7 +319,7 @@ def test_isotope(si, sigma, cutoff, bands, lang):
 @pytest.mark.parametrize("symmetrize,average", [(False, False), (True, True)])
 @pytest.mark.parametrize("shared", [False, True])
 def test_isotope_batches(si, symmetrize, average, shared, monkeypatch):
-    """跨批次、简并和多 sigma 的同位素结果与上游 CPU 实现一致。"""
+    """Match upstream CPU isotope rates across batches, degeneracies, and sigmas."""
     from phono3py.conductivity.scattering_solvers import IsotopeScatteringSolver
     from phono3py.other.isotope import Isotope
 
@@ -366,7 +366,10 @@ def test_isotope_batches(si, symmetrize, average, shared, monkeypatch):
     "symmetrize,average", [(True, False), (False, True), (True, True)]
 )
 @pytest.mark.parametrize("shared", [False, True])
-def test_tetrahedron_options(si, symmetrize, average, shared, monkeypatch):
+@pytest.mark.parametrize("initial_bands", [2, 6])
+def test_tetrahedron_options(
+    si, symmetrize, average, shared, initial_bands, monkeypatch
+):
     from copy import deepcopy
 
     monkeypatch.setattr(
@@ -381,11 +384,12 @@ def test_tetrahedron_options(si, symmetrize, average, shared, monkeypatch):
     pp.run_phonon_solver()
     pp.set_grid_point(1)
     f = pp.phonons.frequencies
+    f0 = f[1, :initial_bands]
     expected, z_ref = get_triplets_integration_weights(
-        pp, f[1], None, is_collision_matrix=True, average_degenerate_weights=average
+        pp, f0, None, is_collision_matrix=True, average_degenerate_weights=average
     )
     g, z = weights(
-        pp, pp.get_triplets_at_q()[0], cupy().asarray(f), f[1], None, collision=True
+        pp, pp.get_triplets_at_q()[0], cupy().asarray(f), f0, None, collision=True
     )
     np.testing.assert_allclose(host(g), expected, rtol=1e-10, atol=1e-11)
     np.testing.assert_array_equal(host(z), z_ref)

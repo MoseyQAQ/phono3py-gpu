@@ -48,7 +48,8 @@ If a compatible CuPy is already installed, use `pip3 install .` instead.
 # Input preparation: https://phonopy.github.io/phono3py/
 
 # BTE-RTA at 300 K using GPU
-phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 Results are written to a `kappa-*.hdf5` file in the calculation directory.
@@ -64,7 +65,10 @@ ph3 = phono3py.load(
     fc3_filename="fc3.hdf5",
 )
 ph3.mesh_numbers = [9, 9, 9]
-ph3.init_phph_interaction()
+ph3.init_phph_interaction(
+    average_degenerate_weights=True,
+    exclude_gamma_acoustic=True,
+)
 ph3.run_thermal_conductivity(
     temperatures=[300],
     transport_type="GPU", # Important
@@ -93,21 +97,26 @@ To read the final q point’s three-phonon interaction strengths in Python after
 Calculations use all visible GPUs on the same machine. Set `CUDA_VISIBLE_DEVICES` before starting to select GPUs; for example, to use GPUs 0 and 1:
 
 ```bash
-CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 Use `CUDA_VISIBLE_DEVICES=0` for one GPU. The same setting works with Python scripts. For LBTE, the global solve still uses one GPU by default; see [memory requirements and solver options](docs/advanced.md#out-of-memory).
 
 ## Performance
 
-CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 GB). Times are in seconds.
+CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads per process). GPU: NVIDIA Tesla V100 (16 GB). All configurations were measured on the same node with phono3py/phonopy 4.11.0 and phonors 0.9.0. Times are in seconds.
 
 | Case | Phonon branches | Mesh | CPU | 1 GPU | 2 GPUs | 4 GPUs |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 296.6 | 27.7 | 18.8 | 11.2 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 562.3 | 64.7 | 39.5 | 24.8 |
-| ABO · LBTE | 60 | 6×6×5 | 441.7 | 12.3 | 11.8 | 10.2 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 451.8 | 9.2 | 8.5 | 7.9 |
+| Si · BTE-RTA | 24 | 19³ | 190.6 | 29.0 | 16.7 | 10.5 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 305.7 | 48.9 | 30.2 | 19.7 |
+| ABO · LBTE | 60 | 6×6×5 | 327.9 | 12.1 | 10.3 | 9.5 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 292.3 | 9.3 | 7.6 | 6.7 |
+
+Settings: FP64, 300 K, tetrahedron integration, `average_degenerate_weights=True`, and `exclude_gamma_acoustic=True`. Isotope scattering is off; NAC is enabled only for AlN. CPU WTE uses the pinned upstream WTE reference in the tests.
+
+Each entry is one measured run; GPU runs follow small-mesh warmups. Timing covers interaction initialization and full transport, including multi-GPU worker startup and result collection. Input loading, mesh setup, initial CUDA context warmup, and output writing are excluded. The LBTE global solve uses one GPU by default. CPU and 1/2/4-GPU results passed numerical consistency checks.
 
 ## Help and contributing
 

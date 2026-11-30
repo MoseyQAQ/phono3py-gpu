@@ -128,7 +128,7 @@ def _compute_task(solver, task, collision):
 
 
 def _serve_primary(device, solver, collision, tasks, results, cancelled, ready):
-    """首卡复用已有声子数组，避免再启动进程复制整张声子网格。"""
+    """Reuse phonons on the primary GPU without copying the grid to a new process."""
     try:
         cupy().cuda.Device(device).use()
         start = time.perf_counter()
@@ -204,7 +204,7 @@ def iterate(calculator, solver, ids, indices, q_batch, collision, callback=None)
         with snapshot.open("wb") as stream:
             _write_snapshot(payload, stream)
         executor = ThreadPoolExecutor(max_workers=len(ids))
-        # 主线程只收集结果；其余 GPU 保持独立进程，避免争用同一个 GIL。
+        # Other GPUs use separate processes to avoid GIL contention during collection.
         futures = [
             executor.submit(
                 _serve_primary,

@@ -48,7 +48,8 @@ pip3 install '.[cuda12]'
 # 输入准备方法：https://phonopy.github.io/phono3py/
 
 # 在 300 K 下使用 GPU 运行 BTE-RTA 计算
-phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 结果写入计算目录中的 `kappa-*.hdf5` 文件。
@@ -64,7 +65,10 @@ ph3 = phono3py.load(
     fc3_filename="fc3.hdf5",
 )
 ph3.mesh_numbers = [9, 9, 9]
-ph3.init_phph_interaction()
+ph3.init_phph_interaction(
+    average_degenerate_weights=True,
+    exclude_gamma_acoustic=True,
+)
 ph3.run_thermal_conductivity(
     temperatures=[300],
     transport_type="GPU", # 关键参数
@@ -93,21 +97,26 @@ print(ph3.thermal_conductivity.kappa)
 计算使用同一台机器上所有可见的 GPU。如需指定设备，在启动前设置 `CUDA_VISIBLE_DEVICES`；例如使用 GPU 0 和 1：
 
 ```bash
-CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 只用一张卡时设置 `CUDA_VISIBLE_DEVICES=0`。同一设置也适用于 Python 脚本。LBTE 的全局求解默认仍使用一张 GPU，详见[内存要求与求解器选项](docs/advanced.md#out-of-memory)。
 
 ## 性能
 
-CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100（16 GB）。耗时单位为秒。
+CPU：AMD Ryzen Threadripper PRO 5995WX（每进程 8 线程）；GPU：NVIDIA Tesla V100（16 GB）。所有配置均在同一节点测量，使用 phono3py/phonopy 4.11.0 和 phonors 0.9.0。耗时单位为秒。
 
 | 算例 | 声子分支 | mesh | CPU | 1 GPU | 2 GPU | 4 GPU |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 296.6 | 27.7 | 18.8 | 11.2 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 562.3 | 64.7 | 39.5 | 24.8 |
-| ABO · LBTE | 60 | 6×6×5 | 441.7 | 12.3 | 11.8 | 10.2 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 451.8 | 9.2 | 8.5 | 7.9 |
+| Si · BTE-RTA | 24 | 19³ | 190.6 | 29.0 | 16.7 | 10.5 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 305.7 | 48.9 | 30.2 | 19.7 |
+| ABO · LBTE | 60 | 6×6×5 | 327.9 | 12.1 | 10.3 | 9.5 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 292.3 | 9.3 | 7.6 | 6.7 |
+
+设置：FP64、300 K、四面体积分，开启 `average_degenerate_weights=True` 和 `exclude_gamma_acoustic=True`。关闭同位素散射，仅 AlN 开启 NAC。CPU WTE 使用测试目录中固定版本的上游 WTE 参考实现。
+
+每个配置正式测量一次，GPU 运行前使用小网格预热。计时包含相互作用初始化和完整输运计算，包括多卡工作进程启动及结果汇总；不包含输入加载、网格设置、初始 CUDA 上下文预热和输出写入。LBTE 的全局求解默认使用一张 GPU。CPU 与 1/2/4 卡结果均通过数值一致性检查。
 
 ## 帮助与贡献
 

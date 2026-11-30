@@ -409,7 +409,7 @@ class GPUFC3Transform:
             return result
 
     def _gemm(self, ids, legs, batch):
-        """FP64 batched GEMM；固定大小相位块避免显存随尾批形状累积。"""
+        """Use FP64 batched GEMM with fixed phase tiles to limit cached allocations."""
         import cupy as cp
 
         atoms, tile, npair = self.na**3, self.tile, self.uniform_pairs
