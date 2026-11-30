@@ -71,7 +71,7 @@ def compute_q_batch(solver, grid_points, collision=False, *, last_batch=True):
             maps.append(gp2tp[targets] + offset)
             swaps.append(swapped[targets])
         else:
-            pp.set_grid_point(int(gp))
+            engine.set_grid_point(int(gp))
         tp, w = pp.get_triplets_at_q()[:2]
         triplets.append(tp)
         multiplicities.append(w)

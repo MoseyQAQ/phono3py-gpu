@@ -134,10 +134,12 @@ class GPUCollisionMixin:
         # Add the diagonal after averaging so degenerate blocks keep their rates.
         bands = cp.arange(matrix.shape[1])
         if ir:
+            diagonals = np.zeros((matrix.shape[0], matrix.shape[1], 3, 3))
             for i, diagonal, rotation in self._iter_ir_diagonal_entries(s, t):
-                matrix[i, bands, :, i, bands, :] += (
-                    cp.asarray(diagonal)[:, None, None] * cp.asarray(rotation)
-                )
+                diagonals[i] += diagonal[:, None, None] * rotation
+            # Preserve the host summation order and upload all diagonal blocks once.
+            points = cp.arange(matrix.shape[0])[:, None]
+            matrix[points, bands, :, points, bands, :] += cp.asarray(diagonals)
             w = cp.asarray(weights)
             matrix *= (
                 w[:, None, None, None, None, None] * w[None, None, None, :, None, None]

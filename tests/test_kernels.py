@@ -53,10 +53,17 @@ def test_wte_velocity_square_root(fixture, delta_q, request, monkeypatch):
 
     def projected_sqrt(self, dm, zero_acoustic):
         cp = cupy()
-        _, e = eigh(dm)
-        if zero_acoustic:
-            e[:, :3] = 0
-        return (e * cp.sqrt(cp.diag(e.conj().T @ dm @ e))) @ e.conj().T
+        # Retain the original scalar eigensolver as an independent reference.
+        flags = np.broadcast_to(zero_acoustic, dm.shape[:-2]).ravel()
+        roots = []
+        for matrix, flag in zip(dm.reshape(-1, *dm.shape[-2:]), flags, strict=True):
+            _, e = eigh(matrix)
+            if flag:
+                e[:, :3] = 0
+            roots.append(
+                (e * cp.sqrt(cp.diag(e.conj().T @ matrix @ e))) @ e.conj().T
+            )
+        return cp.stack(roots).reshape(dm.shape)
 
     monkeypatch.setattr(GPUVelocitySolver, "_sqrt", projected_sqrt)
     expected = solver.compute(grid_points)

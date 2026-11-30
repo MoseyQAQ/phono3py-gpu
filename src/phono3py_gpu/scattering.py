@@ -264,7 +264,7 @@ class GPUScatteringSolver(RTAScatteringSolver):
     def compute(self, grid_point, averaged_pp_interaction=None):
         cp = cupy()
         pp = self._pp
-        pp.set_grid_point(grid_point)
+        self.engine.set_grid_point(grid_point)
         triplets, multiplicities = pp.get_triplets_at_q()[:2]
         ns, nt, nb0 = len(self._sigmas), len(self._temperatures), len(pp.band_indices)
         gamma = cp.zeros((ns, nt, nb0))

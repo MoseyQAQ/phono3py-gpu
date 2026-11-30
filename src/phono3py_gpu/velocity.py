@@ -28,6 +28,18 @@ class GPUVelocitySolver(GroupVelocitySolver):
 
     def _derivatives(self, q, length, square_root=False):
         cp = cupy()
+        offsets = self._pp.primitive.cell.T * length
+        zero_acoustic = np.linalg.norm(q) < np.linalg.norm(offsets, axis=1)
+        if (
+            square_root
+            and self.harmonic.nb <= 32
+            and not (self.harmonic.is_gl and zero_acoustic.any())
+        ):
+            # Batch the six small matrices; directional Gamma NAC stays below.
+            points = q + offsets[:, None, :] * np.array([1, -1])[None, :, None]
+            matrices = self.harmonic.matrices(points.reshape(-1, 3))
+            roots = self._sqrt(matrices, np.repeat(zero_acoustic, 2))
+            return (roots[::2] - roots[1::2]) / (2 * length)
         results = []
         for direction in np.eye(3):
             dq = self._pp.primitive.cell @ direction * length
@@ -52,11 +64,11 @@ class GPUVelocitySolver(GroupVelocitySolver):
     def _sqrt(self, dm, zero_acoustic):
         cp = cupy()
         val, e = eigh(dm)
-        if zero_acoustic:
-            e[:, :3] = 0
+        if np.any(zero_acoustic):
+            e[..., :3] *= cp.asarray(~np.asarray(zero_acoustic))[..., None, None]
         # Use the complex principal square root, including unstable modes.
         roots = cp.sqrt(val.astype(cp.complex128))
-        return (e * roots) @ e.conj().T
+        return (e * roots[..., None, :]) @ e.swapaxes(-1, -2).conj()
 
     def compute(self, grid_points):
         cp = cupy()
