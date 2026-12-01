@@ -87,7 +87,6 @@ From the repository root, install the editable package and test dependencies:
 
 ```bash
 pip3 install -e '.[cuda12,test]'
-python -m pytest tests -q
+CUDA_VISIBLE_DEVICES=0 python -m pytest tests -q -ra
+CUDA_VISIBLE_DEVICES=0,1 python -m pytest tests -q -ra
 ```
-
-Continuous integration runs Ruff, builds the wheel and source distribution, and executes the tests that do not need CUDA on GitHub-hosted runners. The remaining test modules require a CUDA GPU and must be run locally.

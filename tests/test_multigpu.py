@@ -70,8 +70,11 @@ def test_single_task_uses_primary_gpu(si, monkeypatch, q_batch):
     ph.mesh_numbers = [3] * 3
     ph.init_phph_interaction()
     ph.run_thermal_conductivity(
-        temperatures=[300.0], transport_type="GPU", is_LBTE=True,
-        grid_points=[1], pinv_solver=3,
+        temperatures=[300.0],
+        transport_type="GPU",
+        is_LBTE=True,
+        grid_points=[1],
+        pinv_solver=3,
     )
     assert ph.thermal_conductivity.multi_gpu_stats is None
 
@@ -298,12 +301,20 @@ def test_partial_lbte_keeps_last_requested_row(si, monkeypatch):
             ph.mesh_numbers = [3] * 3
             ph.init_phph_interaction()
             ph.run_thermal_conductivity(
-                temperatures=[300.0], transport_type="GPU", is_LBTE=True,
-                grid_points=[1, 4], pinv_solver=3,
+                temperatures=[300.0],
+                transport_type="GPU",
+                is_LBTE=True,
+                grid_points=[1, 4],
+                pinv_solver=3,
             )
         calc = ph.thermal_conductivity
-        expected.append((calc.collision_matrix.copy(), calc.gamma.copy(),
-                         ph.phph_interaction.interaction_strength.copy()))
+        expected.append(
+            (
+                calc.collision_matrix.copy(),
+                calc.gamma.copy(),
+                ph.phph_interaction.interaction_strength.copy(),
+            )
+        )
     for actual, reference in zip(expected[1], expected[0], strict=True):
         np.testing.assert_allclose(actual, reference, rtol=1e-9, atol=1e-13)
 

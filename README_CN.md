@@ -48,8 +48,7 @@ pip3 install '.[cuda12]'
 # 输入准备方法：https://phonopy.github.io/phono3py/
 
 # 在 300 K 下使用 GPU 运行 BTE-RTA 计算
-phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
-  --average-degenerate-weights --exclude-gamma-acoustic
+phono3py --br --tt GPU --mesh 9 9 9 --ts 300
 ```
 
 结果写入计算目录中的 `kappa-*.hdf5` 文件。
@@ -65,10 +64,7 @@ ph3 = phono3py.load(
     fc3_filename="fc3.hdf5",
 )
 ph3.mesh_numbers = [9, 9, 9]
-ph3.init_phph_interaction(
-    average_degenerate_weights=True,
-    exclude_gamma_acoustic=True,
-)
+ph3.init_phph_interaction()
 ph3.run_thermal_conductivity(
     temperatures=[300],
     transport_type="GPU", # 关键参数

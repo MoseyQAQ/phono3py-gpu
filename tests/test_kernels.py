@@ -60,9 +60,7 @@ def test_wte_velocity_square_root(fixture, delta_q, request, monkeypatch):
             _, e = eigh(matrix)
             if flag:
                 e[:, :3] = 0
-            roots.append(
-                (e * cp.sqrt(cp.diag(e.conj().T @ matrix @ e))) @ e.conj().T
-            )
+            roots.append((e * cp.sqrt(cp.diag(e.conj().T @ matrix @ e))) @ e.conj().T)
         return cp.stack(roots).reshape(dm.shape)
 
     monkeypatch.setattr(GPUVelocitySolver, "_sqrt", projected_sqrt)

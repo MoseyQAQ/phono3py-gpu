@@ -173,9 +173,7 @@ def test_conductivity(
             atol=1e-9,
         )
     else:
-        for actual, expected in zip(
-            gpu.get_gamma_N_U(), cpu["gamma_N_U"], strict=True
-        ):
+        for actual, expected in zip(gpu.get_gamma_N_U(), cpu["gamma_N_U"], strict=True):
             np.testing.assert_allclose(actual, expected, rtol=1e-7, atol=1e-11)
 
 

@@ -112,9 +112,7 @@ class GPUCalculatorMixin:
                 report_devices(stage, ids[:1], note)
         if requested <= 1 or reason:
             if requested > 1 and self._log_level:
-                print(
-                    "phono3py-gpu: using the per-q path for the requested options."
-                )
+                print("phono3py-gpu: using the per-q path for the requested options.")
             if collision:
                 return self._iterate_lbte_points(indices, on_grid_point)
             return super()._iterate_grid_points(on_grid_point)
