@@ -1,0 +1,82 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: github.repository == 'MoseyQAQ/phono3py-gpu' && !github.event.release.prerelease
+    uses: ./.github/workflows/ci.yml
+
+  validate:
+    name: Validate release packages
+    needs: ci
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Check package metadata and install wheel
+        run: |
+          python -m pip install twine
+          python -m twine check --strict dist/*
+          python -m pip install dist/*.whl
+          python -m pip check
+      - name: Check release version and installed plugin
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          import tomllib
+          from importlib.metadata import distribution
+          from pathlib import Path
+
+          import phono3py_gpu
+          from phono3py.conductivity.factory import _REGISTRY
+
+          project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+          dist = distribution("phono3py-gpu")
+          assert project["version"] == dist.version == phono3py_gpu.__version__
+          assert os.environ["RELEASE_TAG"] == f"v{dist.version}", (
+              f"Release tag must be v{dist.version}"
+          )
+          entry_point, = dist.entry_points.select(
+              group="phono3py.conductivity", name="GPU"
+          )
+          assert entry_point.load() is phono3py_gpu.register
+          entry_point.load()()
+          assert {"gpu-rta", "gpu-lbte", "wte-gpu-rta", "wte-gpu-lbte"} <= _REGISTRY.keys()
+          assert "cupy" not in sys.modules
+          PY
+
+  publish:
+    name: Upload to PyPI
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/phono3py-gpu/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
