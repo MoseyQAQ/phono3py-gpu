@@ -105,18 +105,14 @@ CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
 
 ## 性能
 
-CPU：AMD Ryzen Threadripper PRO 5995WX（每进程 8 线程）；GPU：NVIDIA Tesla V100（16 GB）。所有配置均在同一节点测量，使用 phono3py/phonopy 4.11.0 和 phonors 0.9.0。耗时单位为秒。
+CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100（16 GB）。耗时单位为秒。
 
 | 算例 | 声子分支 | mesh | CPU | 1 GPU | 2 GPU | 4 GPU |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 190.6 | 29.0 | 16.7 | 10.5 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 305.7 | 48.9 | 30.2 | 19.7 |
-| ABO · LBTE | 60 | 6×6×5 | 327.9 | 12.1 | 10.3 | 9.5 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 292.3 | 9.3 | 7.6 | 6.7 |
-
-设置：FP64、300 K、四面体积分，开启 `average_degenerate_weights=True` 和 `exclude_gamma_acoustic=True`。关闭同位素散射，仅 AlN 开启 NAC。CPU WTE 使用测试目录中固定版本的上游 WTE 参考实现。
-
-每个配置正式测量一次，GPU 运行前使用小网格预热。计时包含相互作用初始化和完整输运计算，包括多卡工作进程启动及结果汇总；不包含输入加载、网格设置、初始 CUDA 上下文预热和输出写入。LBTE 的全局求解默认使用一张 GPU。CPU 与 1/2/4 卡结果均通过数值一致性检查。
+| Si · BTE-RTA | 24 | 19³ | 178.8 | 26.9 | 15.7 | 9.7 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 286.8 | 39.0 | 25.1 | 16.8 |
+| ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
 ## 帮助与贡献
 

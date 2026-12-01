@@ -105,18 +105,14 @@ Use `CUDA_VISIBLE_DEVICES=0` for one GPU. The same setting works with Python scr
 
 ## Performance
 
-CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads per process). GPU: NVIDIA Tesla V100 (16 GB). All configurations were measured on the same node with phono3py/phonopy 4.11.0 and phonors 0.9.0. Times are in seconds.
+CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 GB). Times are in seconds.
 
 | Case | Phonon branches | Mesh | CPU | 1 GPU | 2 GPUs | 4 GPUs |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 190.6 | 29.0 | 16.7 | 10.5 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 305.7 | 48.9 | 30.2 | 19.7 |
-| ABO · LBTE | 60 | 6×6×5 | 327.9 | 12.1 | 10.3 | 9.5 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 292.3 | 9.3 | 7.6 | 6.7 |
-
-Settings: FP64, 300 K, tetrahedron integration, `average_degenerate_weights=True`, and `exclude_gamma_acoustic=True`. Isotope scattering is off; NAC is enabled only for AlN. CPU WTE uses the pinned upstream WTE reference in the tests.
-
-Each entry is one measured run; GPU runs follow small-mesh warmups. Timing covers interaction initialization and full transport, including multi-GPU worker startup and result collection. Input loading, mesh setup, initial CUDA context warmup, and output writing are excluded. The LBTE global solve uses one GPU by default. CPU and 1/2/4-GPU results passed numerical consistency checks.
+| Si · BTE-RTA | 24 | 19³ | 178.8 | 26.9 | 15.7 | 9.7 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 286.8 | 39.0 | 25.1 | 16.8 |
+| ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
 ## Help and contributing
 
