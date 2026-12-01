@@ -50,6 +50,28 @@ def average_axis(values, ids, axis, minimum=False):
         values[tuple(key)] = reduced
 
 
+def average_batches(values, ids, axis, batch_axis, minimum=False):
+    """Average contiguous float64 weights or reduce int8 masks in place.
+
+    Upstream ids contain each group's first band index, with shape (batch, band).
+    A single row shares the same degeneracy groups across all batches.
+    """
+    cp = cupy()
+    kernel("degeneracy.cu", "minimum_groups" if minimum else "average_groups")(
+        ((values.size + 127) // 128,),
+        (128,),
+        (
+            values,
+            cp.asarray(ids, order="C"),
+            np.int64(values.size),
+            np.int32(values.shape[axis]),
+            np.int64(np.prod(values.shape[axis + 1 :])),
+            np.int64(np.prod(values.shape[batch_axis + 1 :])),
+            np.int32(len(ids)),
+        ),
+    )
+
+
 def channel_bounds(frequencies, vertices):
     """Extrema over all tetrahedron vertices, reused by the initial-band tiles."""
     cp = cupy()
@@ -140,11 +162,10 @@ def weights(
         )
     if pp.average_degenerate_weights and sigma is None:
         ids = pp.phonons.degenerate_ids
-        for t, (_, q1, q2) in enumerate(triplets):
-            average_axis(g[:, t], ids[q1], 2)
-            average_axis(g[:, t], ids[q2], 3)
-            average_axis(zero[t], ids[q1], 1, minimum=True)
-            average_axis(zero[t], ids[q2], 2, minimum=True)
+        for leg in (0, 1):
+            groups = cp.asarray(ids[triplets[:, leg + 1]])
+            average_batches(g, groups, axis=3 + leg, batch_axis=1)
+            average_batches(zero, groups, axis=2 + leg, batch_axis=0, minimum=True)
     return g, zero
 
 

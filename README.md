@@ -48,7 +48,8 @@ If a compatible CuPy is already installed, use `pip3 install .` instead.
 # Input preparation: https://phonopy.github.io/phono3py/
 
 # BTE-RTA at 300 K using GPU
-phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 Results are written to a `kappa-*.hdf5` file in the calculation directory.
@@ -64,7 +65,10 @@ ph3 = phono3py.load(
     fc3_filename="fc3.hdf5",
 )
 ph3.mesh_numbers = [9, 9, 9]
-ph3.init_phph_interaction()
+ph3.init_phph_interaction(
+    average_degenerate_weights=True,
+    exclude_gamma_acoustic=True,
+)
 ph3.run_thermal_conductivity(
     temperatures=[300],
     transport_type="GPU", # Important
@@ -93,7 +97,8 @@ To read the final q point’s three-phonon interaction strengths in Python after
 Calculations use all visible GPUs on the same machine. Set `CUDA_VISIBLE_DEVICES` before starting to select GPUs; for example, to use GPUs 0 and 1:
 
 ```bash
-CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 Use `CUDA_VISIBLE_DEVICES=0` for one GPU. The same setting works with Python scripts. For LBTE, the global solve still uses one GPU by default; see [memory requirements and solver options](docs/advanced.md#out-of-memory).
@@ -104,10 +109,10 @@ CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 G
 
 | Case | Phonon branches | Mesh | CPU | 1 GPU | 2 GPUs | 4 GPUs |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 296.6 | 27.7 | 18.8 | 11.2 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 562.3 | 64.7 | 39.5 | 24.8 |
-| ABO · LBTE | 60 | 6×6×5 | 441.7 | 12.3 | 11.8 | 10.2 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 451.8 | 9.2 | 8.5 | 7.9 |
+| Si · BTE-RTA | 24 | 19³ | 178.8 | 26.9 | 15.7 | 9.7 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 286.8 | 39.0 | 25.1 | 16.8 |
+| ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
 ## Help and contributing
 

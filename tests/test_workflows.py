@@ -97,15 +97,19 @@ def test_conductivity(
     monkeypatch.setenv("PHONO3PY_GPU_Q_BATCH_SIZE", str(q_batch))
     if wte:
         register_cpu_wte()
-    key = (lbte, wte, tuple(sigmas))
+    average = q_batch > 1
+    key = (lbte, wte, tuple(sigmas), average)
     for use_gpu in (False, True):
         if not use_gpu and key in conductivity_references:
             continue
         ph = deepcopy(si)
+        if average:
+            # Use Rust: upstream's low-memory C path cannot average degenerate weights.
+            ph._lang = "Rust"
         ph.mesh_numbers = [3, 3, 3]
         ph.sigmas = sigmas
         ph.sigma_cutoff = 3.0
-        ph.init_phph_interaction()
+        ph.init_phph_interaction(average_degenerate_weights=average)
         transport = (
             ("WTE-GPU" if wte else "GPU")
             if use_gpu

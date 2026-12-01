@@ -48,7 +48,8 @@ pip3 install '.[cuda12]'
 # 输入准备方法：https://phonopy.github.io/phono3py/
 
 # 在 300 K 下使用 GPU 运行 BTE-RTA 计算
-phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 结果写入计算目录中的 `kappa-*.hdf5` 文件。
@@ -64,7 +65,10 @@ ph3 = phono3py.load(
     fc3_filename="fc3.hdf5",
 )
 ph3.mesh_numbers = [9, 9, 9]
-ph3.init_phph_interaction()
+ph3.init_phph_interaction(
+    average_degenerate_weights=True,
+    exclude_gamma_acoustic=True,
+)
 ph3.run_thermal_conductivity(
     temperatures=[300],
     transport_type="GPU", # 关键参数
@@ -93,7 +97,8 @@ print(ph3.thermal_conductivity.kappa)
 计算使用同一台机器上所有可见的 GPU。如需指定设备，在启动前设置 `CUDA_VISIBLE_DEVICES`；例如使用 GPU 0 和 1：
 
 ```bash
-CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300
+CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \
+  --average-degenerate-weights --exclude-gamma-acoustic
 ```
 
 只用一张卡时设置 `CUDA_VISIBLE_DEVICES=0`。同一设置也适用于 Python 脚本。LBTE 的全局求解默认仍使用一张 GPU，详见[内存要求与求解器选项](docs/advanced.md#out-of-memory)。
@@ -104,10 +109,10 @@ CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100�
 
 | 算例 | 声子分支 | mesh | CPU | 1 GPU | 2 GPU | 4 GPU |
 |---|---:|---|---:|---:|---:|---:|
-| Si · BTE-RTA | 24 | 19³ | 296.6 | 27.7 | 18.8 | 11.2 |
-| AlN · BTE-RTA | 12 | 25×25×17 | 562.3 | 64.7 | 39.5 | 24.8 |
-| ABO · LBTE | 60 | 6×6×5 | 441.7 | 12.3 | 11.8 | 10.2 |
-| ABO · WTE-RTA | 60 | 6×6×5 | 451.8 | 9.2 | 8.5 | 7.9 |
+| Si · BTE-RTA | 24 | 19³ | 178.8 | 26.9 | 15.7 | 9.7 |
+| AlN · BTE-RTA | 12 | 25×25×17 | 286.8 | 39.0 | 25.1 | 16.8 |
+| ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
+| ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
 ## 帮助与贡献
 

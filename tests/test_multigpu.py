@@ -312,7 +312,7 @@ def test_partial_lbte_keeps_last_requested_row(si, monkeypatch):
     "blocks", [(32, 32), (256,)], ids=["consecutive-solves", "empty-shard"]
 )
 def test_distributed_eigensolver(blocks):
-    """连续求解复用 cuSOLVERMg 句柄，同时保留空设备分片的覆盖。"""
+    """Reuse cuSOLVERMg handles across solves, including empty device shards."""
     from phono3py_gpu.eigensolver import DistributedEigh
 
     if cupy().cuda.runtime.getDeviceCount() < 2:

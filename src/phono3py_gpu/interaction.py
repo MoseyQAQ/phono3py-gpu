@@ -4,6 +4,7 @@ import os
 from itertools import permutations
 
 import numpy as np
+from phono3py.phonon3.triplets import get_nosym_triplets_at_q, get_triplets_at_q
 
 from phono3py_gpu.backend import batch_size, cupy, kernel
 from phono3py_gpu.fourier import GPUFC3Transform
@@ -37,7 +38,11 @@ class InteractionKernel:
         )
         self._fourier = None
         self._tetrahedron = None
-        maximum = int(os.environ.get("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", "64"))
+        # Batch more triplets for small primitive cells to reduce launch overhead.
+        default_batch = 1024 if self.nb <= 12 else 64
+        maximum = int(
+            os.environ.get("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", str(default_batch))
+        )
         if maximum < 1:
             raise ValueError("PHONO3PY_GPU_TRIPLET_BATCH_SIZE must be positive.")
         self.band_block = 32
@@ -62,6 +67,25 @@ class InteractionKernel:
         if self._tetrahedron is None:
             self._tetrahedron = TetrahedronTopology(self.pp)
         return self._tetrahedron
+
+    def set_grid_point(self, grid_point):
+        """Prepare RTA triplets with a batched momentum-conservation check."""
+        pp = self.pp
+        # Keep upstream Gamma phonons and directional NAC.
+        if grid_point == pp.bz_grid.gp_Gamma or pp.nac_q_direction is not None:
+            pp.set_grid_point(grid_point)
+            return
+        prepare = get_triplets_at_q if pp._is_mesh_symmetry else get_nosym_triplets_at_q
+        triplets, weights, _, _ = prepare(grid_point, pp.bz_grid)
+        if pp._is_mesh_symmetry and pp._done_nac_at_gamma:
+            pp.run_phonon_solver_at_gamma()
+        sums = pp.bz_grid.addresses[triplets].sum(axis=1)
+        if np.any(sums % pp.mesh_numbers):
+            # Preserve upstream diagnostics for any invalid triplet.
+            pp.set_grid_point(grid_point)
+            return
+        pp._triplets_at_q = triplets
+        pp._weights_at_q = weights
 
     @property
     def fourier(self):
@@ -135,7 +159,7 @@ class InteractionKernel:
         return result
 
     def _pack_second_leg(self, grid_point, active, width):
-        """仅投影有非零积分支撑的第二条声子支，保留原始能带索引。"""
+        """Pack second-leg bands with nonzero weights, preserving band indices."""
         cp = cupy()
         nb0, nb = active.shape
         selected = cp.empty((nb0, nb), dtype=cp.int32)

@@ -81,7 +81,7 @@ def collision_layout(solver):
 
 
 def reduce_collision(strength, g, inv_sinh, triplets, unit):
-    """归约两个散射方向，返回 (2, triplet, band0, band) 张量。"""
+    """Reduce both scattering directions to a (2, triplet, band0, band) tensor."""
     cp = cupy()
     nt, nb0, nb = strength.shape[:3]
     reduced = cp.empty((2, nt, nb0, nb))
@@ -106,7 +106,7 @@ def reduce_collision(strength, g, inv_sinh, triplets, unit):
 def add_collision_rows(
     row, reduced, triplet_map, swapped, rotations, *, start, num_cartesian, num_q
 ):
-    """按 triplet 映射和笛卡尔旋转，将归约结果累加到 collision 行。"""
+    """Accumulate reduced collision rows using triplet maps and Cartesian rotations."""
     nt, nb0, nb = reduced.shape[1:]
     ni, nr = triplet_map.shape[-2:]
     kernel("scattering.cu", "collision_rows")(
@@ -264,7 +264,7 @@ class GPUScatteringSolver(RTAScatteringSolver):
     def compute(self, grid_point, averaged_pp_interaction=None):
         cp = cupy()
         pp = self._pp
-        pp.set_grid_point(grid_point)
+        self.engine.set_grid_point(grid_point)
         triplets, multiplicities = pp.get_triplets_at_q()[:2]
         ns, nt, nb0 = len(self._sigmas), len(self._temperatures), len(pp.band_indices)
         gamma = cp.zeros((ns, nt, nb0))
