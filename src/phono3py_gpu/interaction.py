@@ -51,6 +51,21 @@ class InteractionKernel:
             and not pp.symmetrize_fc3q
             and os.environ.get("PHONO3PY_GPU_FOURIER", "tiled") == "tiled"
         )
+        if self.streamed and maximum > 1 and pp.fc3 is not None:
+            # Reserve the lazily packed FC3 and phases before admitting a batch.
+            na, ns = len(pp.primitive), pp.fc3.shape[1]
+            rows = (
+                range(na)
+                if pp.fc3.shape[0] != pp.fc3.shape[1]
+                else pp.primitive.p2s_map
+            )
+            pairs = int(sum(np.count_nonzero(pp._fc3_nonzero_indices[i]) for i in rows))
+            resident = 272 * pairs + 16 * len(frequencies) * na * ns + 8 * (na**3 + 1)
+            available = max(0, cp.cuda.runtime.memGetInfo()[0] - resident)
+            capacity = min(maximum, available // 4 // (144 * self.nb**3))
+            if capacity >= 2:
+                self.streamed = False
+                maximum = capacity
         if self.streamed:
             # One complex reciprocal tensor, plus FP64/complex projection and
             # integration tiles. Work on one triplet at a time in this layout.

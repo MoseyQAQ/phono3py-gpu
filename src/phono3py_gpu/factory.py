@@ -64,8 +64,7 @@ class GPUCalculatorMixin:
         return super()._build_grid_point_aggregates()
 
     def _iterate_grid_points(self, on_grid_point):
-        """Opt-in q batching; stateful file paths retain upstream iteration."""
-        requested = int(os.environ.get("PHONO3PY_GPU_Q_BATCH_SIZE", "1"))
+        """Batch small cells; stateful file paths retain upstream iteration."""
         collision = isinstance(self, LBTECalculator)
         solver = self._collision_solver if collision else self._scattering_solver
         self.q_batch_stats = dict(q_batches=0, triplet_batches=0, max_q_per_launch=0)
@@ -87,6 +86,8 @@ class GPUCalculatorMixin:
         method = "WTE" if self._velocity_solver.wte else "BTE"
         stage = f"{method}-{'LBTE' if collision else 'RTA'} scattering"
         ids = devices()
+        default_batch = 32 if solver.engine.nb <= 12 and len(ids) == 1 else 1
+        requested = int(os.environ.get("PHONO3PY_GPU_Q_BATCH_SIZE", str(default_batch)))
         indices = list(self._get_grid_point_indices())
         if collision and indices:
             self._pp.delete_interaction_strength()

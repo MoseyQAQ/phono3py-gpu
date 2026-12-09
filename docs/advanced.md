@@ -55,7 +55,7 @@ This requires the CUDA 12 `libcusolverMg.so.11` library to be available to the d
 
 The `mg` solver is optional and can be slower for small matrices. Use `PHONO3PY_GPU_LBTE_SOLVER=single` for the default solver.
 
-Large primitive cells (at least 192 phonon branches) automatically process a triplet in tiles of initial branches with the default Fourier method. The available GPU memory sets the tile width. Each tile includes every final-branch pair. Explicit q symmetrization uses the full projection.
+Large primitive cells (at least 192 phonon branches) use triplet batches when the available GPU memory, after reserving packed force constants and phases, accommodates at least two triplets. Otherwise, the default Fourier method processes one triplet in tiles of initial branches. The available GPU memory sets the tile width. Each tile includes every final-branch pair. Explicit q symmetrization uses the full projection.
 
 ## Performance tuning
 
@@ -63,8 +63,8 @@ The defaults are suitable for getting started. Set these environment variables b
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PHONO3PY_GPU_Q_BATCH_SIZE` | `1` | Maximum initial q points processed together in each worker. |
-| `PHONO3PY_GPU_TRIPLET_BATCH_SIZE` | `64` | Maximum triplets per interaction batch; available memory may reduce it. |
+| `PHONO3PY_GPU_Q_BATCH_SIZE` | `32` for at most 12 branches on one GPU; otherwise `1` | Maximum initial q points processed together in each worker. |
+| `PHONO3PY_GPU_TRIPLET_BATCH_SIZE` | `1024` for at most 12 branches; otherwise `64` | Maximum triplets per interaction batch; available memory may reduce it. |
 | `PHONO3PY_GPU_RETAIN_PP` | `0` | Set to `1` to retain the final requested q point’s interaction strengths and zero mask in host memory after GPU LBTE or WTE-LBTE. Per-q callbacks and `--write-pp` receive PP for every requested q point in either mode. |
 
 The default saves host memory and can shorten conductivity-only runs. After GPU LBTE or WTE-LBTE, `ph3.phph_interaction.interaction_strength` and `zero_value_positions` are `None` unless retention is enabled.

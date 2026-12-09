@@ -17,7 +17,7 @@ from phono3py.conductivity.utils import (
 )
 from phonopy.physical_units import get_physical_units
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import batch_size, cupy, host
 from phono3py_gpu.kappa import effective_gamma
 
 # Threshold in THz below which two modes are considered degenerate and treated
@@ -44,17 +44,21 @@ def _get_conversion_factor_WTE(volume: float) -> float:
 
 
 def pair_contributions(f, g, cv, vv, cutoff, conversion):
-    """WTE mode pairs; g is a half width in THz, as in phono3py.gamma."""
+    """WTE mode pairs with optional q batches; g is a half width in THz."""
     cp = cupy()
     f, g, cv, vv = (cp.asarray(x) for x in (f, g, cv, vv))
     omega = f * get_physical_units().THzToEv
     width = g * 2 * get_physical_units().THzToEv
     total = width[..., :, None] + width[..., None, :]
-    delta = omega[:, None] - omega[None, :]
+    delta = omega[..., :, None] - omega[..., None, :]
     denom = delta**2 + total**2 / 4
     c = cv / cp.where(omega > 0, omega, 1)
-    pref = (omega[:, None] + omega[None, :]) * (c[..., :, None] + c[..., None, :]) / 4
-    valid = (f[:, None] > cutoff) & (f[None, :] > cutoff) & (denom != 0)
+    pref = (
+        (omega[..., :, None] + omega[..., None, :])
+        * (c[..., :, None] + c[..., None, :])
+        / 4
+    )
+    valid = (f[..., :, None] > cutoff) & (f[..., None, :] > cutoff) & (denom != 0)
     scalar = cp.where(valid, pref * total / 2 / cp.where(denom != 0, denom, 1), 0)
     return scalar[..., None] * vv * conversion
 
@@ -120,22 +124,34 @@ class GPUWignerRTAKappaSolver:
     def _compute_mode_kappa(self, aggregates: GridPointAggregates) -> None:
         cp = cupy()
         gamma = effective_gamma(aggregates)
-        for i, gp in enumerate(self._kappa_settings.grid_points):
-            f = cp.asarray(self._frequencies[gp])
+        ns, nt, nq, nb = gamma.shape
+        # Bound pair tensors and reduction temporaries, including complex vv.
+        try:
+            step = batch_size(256 * ns * nt * nb**2, maximum=64)
+        except MemoryError:
+            # The original per-q path can still reuse cached CuPy allocations.
+            step = 1
+        for start in range(0, nq, step):
+            selected = slice(start, start + step)
+            gps = self._kappa_settings.grid_points[selected]
+            f = cp.asarray(self._frequencies[gps])
             pair = pair_contributions(
                 f,
-                gamma[:, :, i],
-                aggregates.mode_heat_capacities[:, i],
-                aggregates.vm_by_vm[i],
+                gamma[:, :, selected],
+                aggregates.mode_heat_capacities[:, selected],
+                aggregates.vm_by_vm[selected],
                 self._kappa_settings.cutoff_frequency,
                 self._conversion_factor_WTE,
             ).real
             population = (
-                cp.abs(f[:, None] - f[None, :]) < DEGENERATE_FREQUENCY_THRESHOLD_THZ
+                cp.abs(f[..., :, None] - f[..., None, :])
+                < DEGENERATE_FREQUENCY_THRESHOLD_THZ
             )
             p = pair * population[..., None]
-            self._mode_kappa_P[:, :, i] = host((p.sum(axis=-2) + p.sum(axis=-3)) / 2)
-            self._mode_kappa_C[:, :, i] = host(pair * (~population)[..., None])
+            self._mode_kappa_P[:, :, selected] = host(
+                (p.sum(axis=-2) + p.sum(axis=-3)) / 2
+            )
+            self._mode_kappa_C[:, :, selected] = host(pair * (~population)[..., None])
 
     @property
     def kappa(self) -> NDArray[np.double] | None:

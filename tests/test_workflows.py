@@ -84,17 +84,24 @@ def conductivity_references():
     "lbte,wte", [(False, False), (True, False), (False, True), (True, True)]
 )
 @pytest.mark.parametrize("sigmas", [[None], [0.1], [None, 0.1, 0.2]])
-@pytest.mark.parametrize("q_batch,streamed", [(1, False), (4, False), (4, True)])
+@pytest.mark.parametrize(
+    "q_batch,streamed", [(None, False), (1, False), (4, False), (4, True)]
+)
 def test_conductivity(
     si, lbte, wte, sigmas, q_batch, streamed, monkeypatch, conductivity_references
 ):
     if streamed:
         # Exercise multiple initial-band tiles on the small CPU reference.
+        monkeypatch.setenv("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", "1")
         monkeypatch.setattr("phono3py_gpu.interaction.MIN_STREAMED_BANDS", 1)
         monkeypatch.setattr("phono3py_gpu.interaction.initial_band_block", lambda *_: 2)
         monkeypatch.setattr("phono3py_gpu.factory.devices", lambda: [0])
 
-    monkeypatch.setenv("PHONO3PY_GPU_Q_BATCH_SIZE", str(q_batch))
+    if q_batch is None:
+        monkeypatch.delenv("PHONO3PY_GPU_Q_BATCH_SIZE", raising=False)
+        q_batch = 32 if len(devices()) == 1 else 1
+    else:
+        monkeypatch.setenv("PHONO3PY_GPU_Q_BATCH_SIZE", str(q_batch))
     if wte:
         register_cpu_wte()
     average = q_batch > 1
