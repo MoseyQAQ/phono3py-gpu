@@ -10,7 +10,7 @@ from phono3py_gpu.backend import cupy, host
 from phono3py_gpu.batching import compute_q_batch
 from phono3py_gpu.integration import weights
 from phono3py_gpu.interaction import InteractionKernel
-from phono3py_gpu.scattering import GPUCollisionSolver
+from phono3py_gpu.scattering import GPUCollisionSolver, GPUScatteringSolver
 
 
 @pytest.mark.parametrize("sigma,shared", [(None, False), (None, True), (0.1, False)])
@@ -55,6 +55,41 @@ def test_mixed_frequency_points(si, sigma, shared, monkeypatch):
         host(g), np.concatenate(expected, axis=1), rtol=1e-10, atol=1e-11
     )
     np.testing.assert_array_equal(host(zero), np.concatenate(expected_zero))
+
+
+def test_surface_images_share_initial_frequency(si):
+    """Periodic images must not change the per-q sampling-frequency convention."""
+    cp = cupy()
+    ph = deepcopy(si)
+    ph.mesh_numbers = [4] * 3
+    ph.init_phph_interaction(average_degenerate_weights=False)
+    pp = ph.phph_interaction
+    pp.run_phonon_solver()
+    for gp in pp.bz_grid.grg2bzg:
+        pp.set_grid_point(int(gp))
+        triplets = pp.get_triplets_at_q()[0]
+        images = np.unique(triplets[:, 0])
+        if len(images) > 1:
+            break
+    assert len(images) > 1
+    frequencies = cp.asarray(pp.phonons.frequencies)
+    # Magnify roundoff between equivalent BZ images to expose the convention
+    # with both Gaussian and tetrahedron integration, independent of hardware.
+    alternate = images[images != triplets[0, 0]][0]
+    frequencies[alternate, -1] += 0.01
+    engine = InteractionKernel(pp, frequencies, cp.asarray(pp.phonons.eigenvectors))
+    engine.batch_size = 5
+    solver = GPUScatteringSolver(
+        pp, engine=engine, sigmas=[None, 0.1], temperatures=np.array([100.0, 300.0])
+    )
+    gps = [int(gp), 0]
+    expected = [solver.compute(q).gamma for q in gps]
+    solver.q_batch_stats = dict(triplet_batches=0, max_q_per_launch=0)
+    actual = compute_q_batch(solver, gps)
+    for result, reference in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(
+            result["result"].gamma, reference, rtol=1e-12, atol=1e-14
+        )
 
 
 @pytest.mark.parametrize("reducible", [False, True])
