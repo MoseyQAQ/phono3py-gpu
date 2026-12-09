@@ -92,6 +92,10 @@ def compute_q_batch(solver, grid_points, collision=False, *, last_batch=True):
     channels = 3 if not collision and solver._is_N_U else 1
     gamma = cp.zeros((ns, nt, channels, nq, nb0))
     bands = cp.asarray(pp.band_indices)
+    # BZ surface triplets can use different periodic images of the initial q.
+    # Match the per-q solver's single reference frequency, including endpoints.
+    initial = cp.asarray([tp[0, 0] for tp in q_triplets])
+    frequency_points = engine.frequencies[initial][:, bands]
     if collision:
         inverse = np.argsort(order)
         mapped = cp.asarray(inverse[np.asarray(maps)])
@@ -108,7 +112,7 @@ def compute_q_batch(solver, grid_points, collision=False, *, last_batch=True):
             end = min(start + engine.batch_size, len(triplets))
             selected = triplets[start:end]
             tp = cp.asarray(selected)
-            frequencies = engine.frequencies[tp[:, 0]][:, bands]
+            frequencies = frequency_points[owners[start:end]]
             integrations, zero = sigma_weights(
                 pp,
                 selected,
