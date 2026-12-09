@@ -1,16 +1,66 @@
 """Cross-q weights, collision rows and partial-band contracts."""
 
 from copy import deepcopy
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from phono3py.conductivity.grid_point_data import GridPointAggregates
 from phono3py.phonon3.triplets import get_triplets_integration_weights
+from reference_kappa import WignerRTAKappaSolver
 
+from phono3py_gpu._wte import GPUWignerRTAKappaSolver
 from phono3py_gpu.backend import cupy, host
 from phono3py_gpu.batching import compute_q_batch
 from phono3py_gpu.integration import weights
 from phono3py_gpu.interaction import InteractionKernel
 from phono3py_gpu.scattering import GPUCollisionSolver, GPUScatteringSolver
+
+
+@pytest.mark.parametrize("nq,step", [(1, 64), (7, 4), (65, 64), (7, 1), (7, 0)])
+def test_wte_kappa_q_batches(nq, step, monkeypatch):
+    """Bounded q batches preserve the independent CPU mode-pair result."""
+
+    def budget(*args, **kwargs):
+        if step == 0:
+            raise MemoryError("Driver free memory excludes cached allocations.")
+        return step
+
+    monkeypatch.setattr("phono3py_gpu._wte.batch_size", budget)
+    rng = np.random.default_rng(48)
+    ns, nt, nb = 2, 3, 6
+    settings = SimpleNamespace(
+        grid_points=np.arange(2 * nq - 1, -1, -2),
+        mesh_numbers=np.array([2 * nq, 1, 1]),
+        cutoff_frequency=1e-4,
+    )
+    frequencies = rng.uniform(1, 5, (2 * nq, nb))
+    frequencies[:, :2] = [-0.1, 0.0]
+    frequencies[:, 3] = frequencies[:, 2] + 5e-5
+    cv = rng.uniform(0, 1e-4, (nt, nq, nb))
+    cv[0] = 0  # Zero-temperature heat capacity.
+    gamma = rng.uniform(0.01, 0.1, (ns, nt, nq, nb))
+    isotope = rng.uniform(0.001, 0.01, (ns, nq, nb))
+    boundary = rng.uniform(0.001, 0.01, (nq, nb))
+    gamma[:, :, 0, -1] = isotope[:, 0, -1] = boundary[0, -1] = 0
+    vv = rng.normal(size=(nq, nb, nb, 6)).astype(complex)
+    vv += 1j * rng.normal(size=vv.shape)
+    aggregates = GridPointAggregates(
+        group_velocities=np.zeros((nq, nb, 3)),
+        mode_heat_capacities=cv,
+        gamma=gamma,
+        gamma_isotope=isotope,
+        gamma_boundary=boundary,
+        vm_by_vm=vv,
+    )
+    cpu = WignerRTAKappaSolver(settings, frequencies, volume=100.0)
+    gpu = GPUWignerRTAKappaSolver(settings, frequencies, volume=100.0)
+    cpu.finalize(aggregates)
+    gpu.finalize(aggregates)
+    for name in ("kappa", "kappa_P_RTA", "kappa_C", "mode_kappa", "mode_kappa_C"):
+        np.testing.assert_allclose(
+            getattr(gpu, name), getattr(cpu, name), rtol=1e-12, atol=1e-12
+        )
 
 
 @pytest.mark.parametrize("sigma,shared", [(None, False), (None, True), (0.1, False)])
@@ -258,6 +308,7 @@ def test_band_tiles_preserve_pp_files(si, tmp_path, monkeypatch, lbte):
     )
     ph.run_thermal_conductivity(**options, write_pp=True, output_filename="full")
     ref = ph.thermal_conductivity.gamma.copy()
+    monkeypatch.setenv("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", "1")
     monkeypatch.setattr("phono3py_gpu.interaction.MIN_STREAMED_BANDS", 1)
     monkeypatch.setattr("phono3py_gpu.interaction.initial_band_block", lambda *_: 2)
     ph.run_thermal_conductivity(**options, write_pp=True, output_filename="tiles")

@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 import numpy as np
+import phono3py
 import pytest
 
 from phono3py_gpu.backend import cupy, host
@@ -79,6 +80,55 @@ def test_single_task_uses_primary_gpu(si, monkeypatch, q_batch):
     assert ph.thermal_conductivity.multi_gpu_stats is None
 
 
+@pytest.mark.parametrize("fixture", ["si", "nacl", "aln"])
+@pytest.mark.parametrize("average", [False, True])
+def test_fourier_components(fixture, average, request):
+    """Direct component layout preserves the atom-first Fourier contraction."""
+    ph = deepcopy(request.getfixturevalue(fixture))
+    ph._make_r0_average = average
+    ph.mesh_numbers = [3] * 3
+    ph.init_phph_interaction()
+    pp = ph.phph_interaction
+    pp.set_grid_point(1)
+    triplets = pp.get_triplets_at_q()[0][::3]
+    transform = GPUFC3Transform.from_interaction(pp)
+    nb = 3 * len(ph.primitive)
+    expected = host(transform.transform(triplets)).transpose(0, 1, 4, 2, 5, 3, 6)
+    expected = expected.reshape(len(triplets), nb, nb, nb)
+    for triplet, reference in zip(triplets, expected, strict=True):
+        np.testing.assert_allclose(
+            host(transform.components(triplet)), reference, rtol=1e-10, atol=1e-11
+        )
+
+
+@pytest.mark.parametrize("average", [False, True])
+@pytest.mark.parametrize("count", [1, 9, 17])
+def test_fourier_partial_tiles(si_full, average, count, monkeypatch):
+    """Conventional Si exercises short launches beyond the small-cell path."""
+    ph = phono3py.Phono3py(
+        si_full.unitcell,
+        si_full.supercell_matrix,
+        primitive_matrix="P",
+        make_r0_average=average,
+    )
+    ph.fc2, ph.fc3 = si_full.fc2, si_full.fc3
+    ph.mesh_numbers = [3] * 3
+    ph.init_phph_interaction()
+    pp = ph.phph_interaction
+    assert len(ph.primitive) == 8
+    pp.set_grid_point(1)
+    tp = pp.get_triplets_at_q()[0]
+    triplets = np.tile(tp, ((count + len(tp) - 1) // len(tp), 1))[:count]
+    monkeypatch.setenv("PHONO3PY_GPU_FOURIER", "reference")
+    original = GPUFC3Transform.from_interaction(pp)
+    reference = host(original.transform(triplets))
+    monkeypatch.setenv("PHONO3PY_GPU_FOURIER", "tiled")
+    monkeypatch.setenv("PHONO3PY_GPU_FOURIER_TILE", "16")
+    optimized = GPUFC3Transform.from_interaction(pp)
+    actual = host(optimized.transform(triplets))
+    np.testing.assert_allclose(actual, reference, rtol=1e-12, atol=1e-13)
+
+
 @pytest.mark.parametrize("average", [False, True])
 @pytest.mark.parametrize("method", ["gemm", "tiled"])
 def test_fourier_reuse(si, monkeypatch, average, method):
@@ -109,6 +159,7 @@ def test_multi_gpu_transport(
     request, monkeypatch, capsys, lbte, wte, streamed, material
 ):
     if streamed:
+        monkeypatch.setenv("PHONO3PY_GPU_TRIPLET_BATCH_SIZE", "1")
         monkeypatch.setattr("phono3py_gpu.interaction.MIN_STREAMED_BANDS", 1)
         monkeypatch.setattr("phono3py_gpu.interaction.initial_band_block", lambda *_: 2)
         # Apply the same small-fixture tile settings in fresh worker interpreters.

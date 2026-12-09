@@ -159,9 +159,13 @@ extern "C" __global__ void transform_components(
     const double2* pre, double2* out, int na, int ns, int average) {
     long long index = (long long)blockIdx.x*blockDim.x+threadIdx.x;
     int nb=3*na;
-    if (index >= (long long)nb*nb*nb) return;
-    int x=index/(nb*nb), y=(index/nb)%nb, z=index%nb;
-    int i=x/3, j=y/3, k=z/3, l=x%3, m=y%3, n=z%3;
+    // A warp reads the 27 contiguous Cartesian entries of one atom triplet.
+    long long atom=index/32;
+    int cart=index%32;
+    if (atom >= (long long)na*na*na || cart >= 27) return;
+    int i=atom/(na*na), j=(atom/na)%na, k=atom%na;
+    int l=cart/9, m=(cart/3)%3, n=cart%3;
+    index=((long long)(3*i+l)*nb+3*j+m)*nb+3*k+n;
     double2 v=component_leg(fc,offsets,pairs,shortest,phase,pre[i],na,ns,
                             i,j,k,9*l+3*m+n,tp[1],tp[2],0,average);
     if (average) {
@@ -322,7 +326,7 @@ class GPUFC3Transform:
         tp = cp.asarray(triplet, dtype=cp.int64)
         prephase = cp.exp((2j * np.pi) * (self.origins @ self.qpoints[tp].sum(axis=0)))
         self.components_kernel(
-            ((tensor.size + 255) // 256,),
+            ((self.na**3 * 32 + 255) // 256,),
             (256,),
             (
                 self.fc,
@@ -357,9 +361,10 @@ class GPUFC3Transform:
             if self.method == "gemm":
                 self._gemm(ids, legs, batch)
             elif self.method == "tiled":
+                tile = min(self.tile, batch) if self.na > 4 else self.tile
                 self.tiled_kernel(
-                    (self.na**3, (batch + self.tile - 1) // self.tile, len(legs)),
-                    (32, self.tile),
+                    (self.na**3, (batch + tile - 1) // tile, len(legs)),
+                    (32, tile),
                     (
                         self.fc,
                         self.offsets,
