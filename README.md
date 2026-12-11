@@ -29,12 +29,18 @@ Choose **one** CUDA option for your environment:
 The example below uses **CUDA 12**. Replace `cuda12` if needed:
 
 ```bash
+pip3 install 'phono3py-gpu[cuda12]'
+```
+
+If a compatible CuPy is already installed, use `pip3 install phono3py-gpu` instead.
+
+Alternatively, install from source:
+
+```bash
 git clone https://github.com/MoseyQAQ/phono3py-gpu.git
 cd phono3py-gpu
 pip3 install '.[cuda12]'
 ```
-
-If a compatible CuPy is already installed, use `pip3 install .` instead.
 
 ## Quick start
 

@@ -29,12 +29,18 @@
 以下以 **CUDA 12** 为例，其他版本请替换 `cuda12`：
 
 ```bash
+pip3 install 'phono3py-gpu[cuda12]'
+```
+
+若已有兼容的 CuPy，使用 `pip3 install phono3py-gpu` 即可。
+
+也可以从源码安装：
+
+```bash
 git clone https://github.com/MoseyQAQ/phono3py-gpu.git
 cd phono3py-gpu
 pip3 install '.[cuda12]'
 ```
-
-若已有兼容的 CuPy，改用 `pip3 install .` 即可。
 
 ## 快速开始
 
