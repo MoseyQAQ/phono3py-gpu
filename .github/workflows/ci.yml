@@ -81,6 +81,7 @@ jobs:
           python -m pytest -q \
             tests/test_registration.py \
             tests/test_initialization.py \
+            tests/test_fc3.py \
             tests/test_multigpu.py::test_worker_state_is_private \
             tests/test_multigpu.py::test_mapped_snapshot_is_copy_on_write \
             tests/test_kernels.py::test_band_block_for_free_memory
