@@ -60,6 +60,4 @@ def kernel(filename, name):
 def batch_size(bytes_per_item, maximum=128):
     """Bound a temporary batch to one quarter of currently free memory."""
     free, _ = cupy().cuda.runtime.memGetInfo()
-    if bytes_per_item > free // 2:
-        raise MemoryError("A single GPU work item exceeds available device memory.")
     return max(1, min(maximum, free // 4 // max(1, bytes_per_item)))
