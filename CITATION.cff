@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If phono3py-gpu helps your research, you could cite our paper."
+title: phono3py-gpu
+authors:
+  - name: phono3py-gpu contributors
+repository-code: https://github.com/MoseyQAQ/phono3py-gpu
+preferred-citation:
+  type: generic
+  authors:
+    - given-names: Denan
+      family-names: Li
+    - given-names: Shi
+      family-names: Liu
+  title: "phono3py-gpu: GPU-accelerated phonon thermal transport for materials screening and complex crystals"
+  year: 2026
+  url: https://arxiv.org/abs/2612.25708

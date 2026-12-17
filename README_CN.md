@@ -116,6 +116,8 @@ CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100�
 | ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
 | ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
+[论文](https://arxiv.org/abs/2612.25708)中有更加详细的测试。
+
 ## 帮助与贡献
 
 - [问题排查与进阶用法](docs/advanced.md)：GPU 识别、多卡、内存和调参。
@@ -123,6 +125,23 @@ CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100�
 - [GitHub Issues](https://github.com/MoseyQAQ/phono3py-gpu/issues)：提问、报告问题或提出功能建议。
 
 欢迎贡献代码。安装与测试方法见[开发说明](docs/advanced.md#development)。
+
+## 引用
+
+如果 `phono3py-gpu` 对你的研究有帮助，可以引用[我们的论文](https://arxiv.org/abs/2612.25708)。
+
+```bibtex
+@misc{li2026phono3pygpu,
+  title         = {{phono3py-gpu}: {GPU}-accelerated phonon thermal
+                   transport for materials screening and complex crystals},
+  author        = {Denan Li and Shi Liu},
+  year          = {2026},
+  eprint        = {2612.25708},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.mtrl-sci},
+  url           = {https://arxiv.org/abs/2612.25708}
+}
+```
 
 ## 许可与致谢
 
