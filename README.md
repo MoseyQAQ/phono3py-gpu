@@ -116,6 +116,8 @@ CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 G
 | ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
 | ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
+For comprehensive benchmarks across 103 materials and applications to complex crystals with up to 320 atoms per supercell, see our [paper](https://arxiv.org/abs/2612.25708).
+
 ## Help and contributing
 
 - [Troubleshooting and advanced usage](docs/advanced.md): GPU detection, multiple GPUs, memory, and tuning.
@@ -123,6 +125,23 @@ CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 G
 - [GitHub Issues](https://github.com/MoseyQAQ/phono3py-gpu/issues): questions, bug reports, and feature requests.
 
 Contributions are welcome. See [development setup](docs/advanced.md#development) for installation and testing instructions.
+
+## Citation
+
+If `phono3py-gpu` helps your research, you could cite [our paper](https://arxiv.org/abs/2612.25708).
+
+```bibtex
+@misc{li2026phono3pygpu,
+  title         = {{phono3py-gpu}: {GPU}-accelerated phonon thermal
+                   transport for materials screening and complex crystals},
+  author        = {Denan Li and Shi Liu},
+  year          = {2026},
+  eprint        = {2612.25708},
+  archivePrefix = {arXiv},
+  primaryClass  = {cond-mat.mtrl-sci},
+  url           = {https://arxiv.org/abs/2612.25708}
+}
+```
 
 ## License and acknowledgements
 
