@@ -49,9 +49,10 @@ jobs:
       - name: Check wheel contents
         run: |
           python -m zipfile -l dist/*.whl > wheel-contents.txt
-          for source in src/phono3py_gpu/kernels/*.cu; do
-            kernel="${source##*/}"
-            grep -Fq "phono3py_gpu/kernels/$kernel" wheel-contents.txt
+          for source in src/phono3py_gpu/kernels/*.cu \
+            src/phono3py_gpu/kernels/opencl/*.cl; do
+            relative="${source#src/phono3py_gpu/}"
+            grep -Fq "phono3py_gpu/$relative" wheel-contents.txt
           done
           python -m zipfile -e dist/*.whl wheel-contents
           grep -q "GPU = phono3py_gpu:register" \

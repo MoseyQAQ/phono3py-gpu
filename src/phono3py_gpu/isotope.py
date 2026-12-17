@@ -1,11 +1,14 @@
-"""Tamura isotope scattering on CUDA with upstream tetrahedron conventions."""
+"""Tamura isotope scattering on a device backend.
+
+Uses upstream tetrahedron conventions.
+"""
 
 import numpy as np
 from phono3py.conductivity.scattering_solvers import IsotopeScatteringSolver
 from phonopy.phonon.grid import get_neighboring_grid_points
 from phonopy.phonon.tetrahedron_method import get_tetrahedra_relative_gr_grid_address
 
-from phono3py_gpu.backend import batch_size, cupy, host, kernel
+from phono3py_gpu.backend import batch_size, host, kernel, xp
 from phono3py_gpu.integration import average_axis, average_batches
 
 
@@ -17,7 +20,7 @@ class GPUIsotopeSolver(IsotopeScatteringSolver):
         self._vertices = None
 
     def compute(self, grid_point):
-        cp = cupy()
+        cp = xp()
         iso = self.isotope
         iso.set_grid_point(grid_point)
         if self._device_phonons is None:

@@ -1,4 +1,4 @@
-"""FC3 and GPU transport plugin; registration does not initialize CUDA."""
+"""FC3 and GPU transport plugin; registration does not initialize a runtime."""
 
 from importlib.metadata import version
 

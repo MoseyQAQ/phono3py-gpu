@@ -3,10 +3,13 @@
 English | [简体中文](README_CN.md)
 
 - **A phono3py plugin** that works with your existing phono3py workflows.
-- **Single- and multi-GPU acceleration** for lattice thermal conductivity on NVIDIA GPUs.
+- **CUDA (CuPy) and OpenCL (PyOpenCL) backends** for lattice thermal conductivity.
+- **Single- and multi-GPU acceleration** on NVIDIA GPUs with CUDA.
 - **10–50× speedups in selected benchmarks**.
 
 ## Installation
+
+### CUDA (NVIDIA GPUs)
 
 Requirements:
 
@@ -41,6 +44,27 @@ git clone https://github.com/MoseyQAQ/phono3py-gpu.git
 cd phono3py-gpu
 pip3 install '.[cuda12]'
 ```
+
+### OpenCL
+
+Requirements:
+
+- Python >=3.11
+- phono3py >=4.11.0
+- phonopy >=4.11.0
+- phonors >=0.9.0
+- PyOpenCL >=2024.1
+- An OpenCL 1.2 device with FP64 support (`cl_khr_fp64`)
+
+```bash
+pip3 install 'phono3py-gpu[opencl]'
+```
+
+The backend is selected with `PHONO3PY_GPU_BACKEND` (`auto` by default: CUDA
+first, then OpenCL). Set `PHONO3PY_GPU_OPENCL_DEVICE` to a device index or a
+substring of its name to choose an OpenCL device. The OpenCL backend uses one
+device and keeps arrays in host memory; see the
+[OpenCL notes](docs/advanced.md#opencl-backend) for details.
 
 ## Quick start
 
@@ -92,11 +116,14 @@ In an existing Python calculation, select the plugin with `transport_type="GPU"`
 
 WTE is included; no separate phono3py-wte installation is needed.
 
+Both backends support all four methods. Multi-GPU runs and the distributed
+`mg` LBTE solver are available with CUDA only.
+
 To read the final q point’s three-phonon interaction strengths in Python after GPU LBTE or WTE-LBTE, set `PHONO3PY_GPU_RETAIN_PP=1`. [Details](docs/advanced.md#performance-tuning)
 
 ## Use multiple GPUs
 
-Calculations use all visible GPUs on the same machine. Set `CUDA_VISIBLE_DEVICES` before starting to select GPUs; for example, to use GPUs 0 and 1:
+CUDA calculations use all visible GPUs on the same machine. Set `CUDA_VISIBLE_DEVICES` before starting to select GPUs; for example, to use GPUs 0 and 1:
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \

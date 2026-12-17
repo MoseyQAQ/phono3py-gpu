@@ -1,4 +1,4 @@
-"""CUDA group velocities and the finite-difference Wigner velocity operator."""
+"""Device group velocities and the finite-difference Wigner velocity operator."""
 
 import numpy as np
 from phono3py.conductivity.grid_point_data import HeatCapacityResult, VelocityResult
@@ -12,11 +12,11 @@ from phonopy.phonon.grid import (
 )
 from phonopy.physical_units import get_physical_units
 
-from phono3py_gpu.backend import cupy, eigh, host
+from phono3py_gpu.backend import eigh, host, xp
 
 
 class GPUVelocitySolver(GroupVelocitySolver):
-    """Bulk velocity protocol; finite differences and eigensolutions stay on CUDA."""
+    """Bulk velocity protocol with device linear algebra behind the backend."""
 
     def __init__(self, *args, harmonic, wte=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -27,7 +27,7 @@ class GPUVelocitySolver(GroupVelocitySolver):
         self.velocity_operator = None
 
     def _derivatives(self, q, length, square_root=False):
-        cp = cupy()
+        cp = xp()
         offsets = self._pp.primitive.cell.T * length
         zero_acoustic = np.linalg.norm(q) < np.linalg.norm(offsets, axis=1)
         if (
@@ -62,7 +62,7 @@ class GPUVelocitySolver(GroupVelocitySolver):
         return cp.stack(results)
 
     def _sqrt(self, dm, zero_acoustic):
-        cp = cupy()
+        cp = xp()
         val, e = eigh(dm)
         if np.any(zero_acoustic):
             e[..., :3] *= cp.asarray(~np.asarray(zero_acoustic))[..., None, None]
@@ -71,7 +71,7 @@ class GPUVelocitySolver(GroupVelocitySolver):
         return (e * roots[..., None, :]) @ e.swapaxes(-1, -2).conj()
 
     def compute(self, grid_points):
-        cp = cupy()
+        cp = xp()
         pp = self._pp
         qs = get_qpoints_from_bz_grid_points(np.asarray(grid_points), pp.bz_grid)
         bands = cp.asarray(pp.band_indices)
@@ -159,7 +159,7 @@ class GPUHeatCapacitySolver(ModeHeatCapacitySolver):
     """Einstein heat capacities, keeping upstream cutoffs and zero-T convention."""
 
     def compute(self, grid_points):
-        cp = cupy()
+        cp = xp()
         u = get_physical_units()
         f = cp.asarray(
             self._pp.phonons.frequencies[grid_points][:, self._pp.band_indices]

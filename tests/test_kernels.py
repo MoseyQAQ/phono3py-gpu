@@ -5,7 +5,7 @@ import pytest
 from phono3py.phonon3.triplets import get_triplets_integration_weights
 from phonopy.harmonic.derivative_dynmat import DerivativeOfDynamicalMatrix
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import backend_name, host, xp
 from phono3py_gpu.harmonic import Harmonic
 from phono3py_gpu.integration import weights
 from phono3py_gpu.interaction import InteractionKernel
@@ -16,7 +16,7 @@ from phono3py_gpu.velocity import GPUVelocitySolver
 @pytest.mark.parametrize("unstable", [False, True])
 def test_wte_square_root(zero_acoustic, unstable):
     """Check the spectral root, including degeneracy and complex negative roots."""
-    cp = cupy()
+    cp = xp()
     rng = np.random.default_rng(42)
     basis = np.linalg.qr(rng.normal(size=(6, 6)) + 1j * rng.normal(size=(6, 6)))[0]
     values = np.array(
@@ -52,7 +52,7 @@ def test_wte_velocity_square_root(fixture, delta_q, request, monkeypatch):
     actual_operator = solver.velocity_operator.copy()
 
     def projected_sqrt(self, dm, zero_acoustic):
-        cp = cupy()
+        cp = xp()
         # Retain the original scalar eigensolver as an independent reference.
         flags = np.broadcast_to(zero_acoustic, dm.shape[:-2]).ravel()
         roots = []
@@ -99,7 +99,7 @@ def test_harmonic(fixture, request):
 
 @pytest.mark.parametrize("sigma", [None, 0.1])
 def test_interaction(si, sigma):
-    cp = cupy()
+    cp = xp()
     si.mesh_numbers = [4, 4, 4]
     si.init_phph_interaction()
     pp = si.phph_interaction
@@ -124,7 +124,7 @@ def test_masked_partial_projection(si, all_zero, streamed):
     """Check skipped amplitudes and non-contiguous band order against upstream."""
     from copy import deepcopy
 
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.band_indices = [[4, 0, 2]]
     ph.mesh_numbers = [4, 4, 4]
@@ -170,7 +170,7 @@ def test_packed_second_leg(si, support, monkeypatch):
     elif support == "dense":
         zero[:] = 0
     pp.run(g_zero=zero)
-    cp = cupy()
+    cp = xp()
     engine = InteractionKernel(
         pp, cp.asarray(pp.phonons.frequencies), cp.asarray(pp.phonons.eigenvectors)
     )
@@ -206,7 +206,7 @@ def test_sparse_fc3_packing(fixture, request):
     pp.run_phonon_solver()
     pp.set_grid_point(1)
     pp.run()
-    cp = cupy()
+    cp = xp()
     engine = InteractionKernel(
         pp, cp.asarray(pp.phonons.frequencies), cp.asarray(pp.phonons.eigenvectors)
     )
@@ -227,7 +227,7 @@ def test_collision_batches(si, reducible, streamed):
 
     from phono3py_gpu.scattering import GPUCollisionSolver
 
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.mesh_numbers = [4, 4, 4]
     ph.init_phph_interaction()
@@ -273,8 +273,8 @@ def test_scattering(si, sigma):
     pp.run_phonon_solver()
     engine = InteractionKernel(
         pp,
-        cupy().asarray(pp.phonons.frequencies),
-        cupy().asarray(pp.phonons.eigenvectors),
+        xp().asarray(pp.phonons.frequencies),
+        xp().asarray(pp.phonons.eigenvectors),
     )
     kwargs = dict(
         sigmas=[sigma], temperatures=np.array([0.0, 100.0, 300.0]), is_N_U=True
@@ -348,8 +348,8 @@ def test_isotope_batches(si, symmetrize, average, shared, monkeypatch):
     iso.set_phonons(pp.phonons, dm=pp.dynamical_matrix)
     device_phonons = (
         (
-            cupy().asarray(pp.phonons.frequencies),
-            cupy().asarray(pp.phonons.eigenvectors),
+            xp().asarray(pp.phonons.frequencies),
+            xp().asarray(pp.phonons.eigenvectors),
         )
         if shared
         else None
@@ -394,7 +394,7 @@ def test_tetrahedron_options(
         pp, f0, None, is_collision_matrix=True, average_degenerate_weights=average
     )
     g, z = weights(
-        pp, pp.get_triplets_at_q()[0], cupy().asarray(f), f0, None, collision=True
+        pp, pp.get_triplets_at_q()[0], xp().asarray(f), f0, None, collision=True
     )
     np.testing.assert_allclose(host(g), expected, rtol=1e-10, atol=1e-11)
     np.testing.assert_array_equal(host(z), z_ref)
@@ -414,8 +414,8 @@ def test_fc3_options(si, r0, symmetrize):
     pp.run()
     engine = InteractionKernel(
         pp,
-        cupy().asarray(pp.phonons.frequencies),
-        cupy().asarray(pp.phonons.eigenvectors),
+        xp().asarray(pp.phonons.frequencies),
+        xp().asarray(pp.phonons.eigenvectors),
     )
     result = engine.compute(pp.get_triplets_at_q()[0])
     np.testing.assert_allclose(
@@ -480,6 +480,8 @@ def test_band_block_for_free_memory():
 
 
 def test_collision_eigh_in_place():
+    if backend_name() != "cuda":
+        pytest.skip("in-place cuSOLVER eigh is CUDA-specific")
     from phono3py_gpu.collision import eigh_collision
 
     a = np.random.default_rng(4).normal(size=(259, 259))

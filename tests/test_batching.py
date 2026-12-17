@@ -10,7 +10,7 @@ from phono3py.phonon3.triplets import get_triplets_integration_weights
 from reference_kappa import WignerRTAKappaSolver
 
 from phono3py_gpu._wte import GPUWignerRTAKappaSolver
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import backend_name, host, xp
 from phono3py_gpu.batching import compute_q_batch
 from phono3py_gpu.integration import weights
 from phono3py_gpu.interaction import InteractionKernel
@@ -68,7 +68,7 @@ def test_mixed_frequency_points(si, sigma, shared, monkeypatch):
     monkeypatch.setattr(
         "phono3py_gpu.integration.MIN_SHARED_FREQUENCIES", 1 if shared else 100
     )
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.mesh_numbers = [4, 4, 4]
     ph.init_phph_interaction(
@@ -109,7 +109,7 @@ def test_mixed_frequency_points(si, sigma, shared, monkeypatch):
 
 def test_surface_images_share_initial_frequency(si):
     """Periodic images must not change the per-q sampling-frequency convention."""
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.mesh_numbers = [4] * 3
     ph.init_phph_interaction(average_degenerate_weights=False)
@@ -147,7 +147,7 @@ def test_interleaved_collision_rows(si, reducible):
     from phono3py.phonon3.collision_matrix import CollisionMatrix
     from phonopy.phonon.grid import get_grid_points_by_rotations
 
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.mesh_numbers = [4, 4, 4]
     ph.init_phph_interaction()
@@ -201,7 +201,9 @@ def test_interleaved_collision_rows(si, reducible):
     "gpu_count,q_batch,transport", [(1, 1, "GPU"), (1, 2, "WTE-GPU"), (2, 2, "GPU")]
 )
 def test_lbte_without_retained_pp(si, monkeypatch, gpu_count, q_batch, transport):
-    if cupy().cuda.runtime.getDeviceCount() < gpu_count:
+    if gpu_count > 1 and backend_name() != "cuda":
+        pytest.skip("Two CUDA devices required.")
+    if gpu_count > 1 and xp().cuda.runtime.getDeviceCount() < gpu_count:
         pytest.skip("Two CUDA devices required.")
     monkeypatch.setattr("phono3py_gpu.factory.devices", lambda: list(range(gpu_count)))
     monkeypatch.setenv("PHONO3PY_GPU_Q_BATCH_SIZE", str(q_batch))
@@ -250,7 +252,9 @@ def test_lbte_without_retained_pp(si, monkeypatch, gpu_count, q_batch, transport
 def test_partial_bands_and_callbacks(si, monkeypatch, gpu_count):
     from phono3py_gpu.factory import GPUCalculatorMixin
 
-    if cupy().cuda.runtime.getDeviceCount() < gpu_count:
+    if gpu_count > 1 and backend_name() != "cuda":
+        pytest.skip("Two CUDA devices required.")
+    if gpu_count > 1 and xp().cuda.runtime.getDeviceCount() < gpu_count:
         pytest.skip("Two CUDA devices required.")
     monkeypatch.setattr("phono3py_gpu.factory.devices", lambda: list(range(gpu_count)))
     original = GPUCalculatorMixin._iterate_grid_points

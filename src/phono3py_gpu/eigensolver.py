@@ -10,7 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import cuda, host
 
 
 @lru_cache(maxsize=1)
@@ -69,7 +69,7 @@ class DistributedEigh:
     """Own distributed eigenvectors until the pseudo-inverse contractions finish."""
 
     def __init__(self, matrix, devices, block=256):
-        cp = cupy()
+        cp = cuda()
         if matrix.dtype != np.float64 or matrix.shape[0] != matrix.shape[1]:
             raise ValueError("cuSOLVERMg expects a real FP64 square matrix.")
         self.devices = devices
@@ -153,7 +153,7 @@ class DistributedEigh:
             cp.cuda.Device(current).use()
 
     def write_vectors(self, output, transpose=False):
-        cp = cupy()
+        cp = cuda()
         for rank, device in enumerate(self.devices):
             with cp.cuda.Device(device):
                 for local, start in enumerate(
@@ -177,7 +177,7 @@ class DistributedEigh:
         return inverse
 
     def solve(self, x, inverse):
-        cp = cupy()
+        cp = cuda()
         partials = []
         for device, shard, columns in zip(
             self.devices, self.shards, self.columns, strict=True
@@ -195,7 +195,7 @@ class DistributedEigh:
         return result
 
     def write_inverse(self, output, inverse):
-        cp = cupy()
+        cp = cuda()
         for start in range(0, self.n, self.block):
             stop = min(start + self.block, self.n)
             partials = []
@@ -213,7 +213,7 @@ class DistributedEigh:
                     output[start:stop] += host(partial)
 
     def close(self):
-        cp = cupy()
+        cp = cuda()
         for device in self.devices:
             cp.cuda.Device(device).synchronize()
         self.shards.clear()

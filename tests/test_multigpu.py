@@ -6,13 +6,15 @@ import numpy as np
 import phono3py
 import pytest
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import backend_name, cuda, host
 from phono3py_gpu.fourier import GPUFC3Transform
 from phono3py_gpu.multigpu import _load_snapshot, _write_snapshot, devices
 
 
 def test_visible_devices():
-    cp = cupy()
+    if backend_name() != "cuda":
+        pytest.skip("Multiple CUDA devices required.")
+    cp = cuda()
     expected = list(range(cp.cuda.runtime.getDeviceCount()))
     with cp.cuda.Device(expected[-1]):
         assert devices() == expected
@@ -209,7 +211,7 @@ def test_multi_gpu_transport(
             ]
         )
         method = ("WTE" if wte else "BTE") + ("-LBTE" if lbte else "-RTA")
-        runtime = cupy().cuda.runtime
+        runtime = cuda().cuda.runtime
         devices_used = ", ".join(
             f"GPU {dev} ({runtime.getDeviceProperties(dev)['name'].decode()})"
             for dev in used
@@ -254,7 +256,7 @@ def test_multi_gpu_transport(
 
 
 def test_worker_failure(si, monkeypatch):
-    if cupy().cuda.runtime.getDeviceCount() < 2:
+    if backend_name() != "cuda" or cuda().cuda.runtime.getDeviceCount() < 2:
         pytest.skip("Two CUDA devices required.")
     monkeypatch.setenv("PHONO3PY_GPU_FOURIER", "invalid")
     ph = deepcopy(si)
@@ -377,7 +379,7 @@ def test_distributed_eigensolver(blocks):
     """Reuse cuSOLVERMg handles across solves, including empty device shards."""
     from phono3py_gpu.eigensolver import DistributedEigh
 
-    if cupy().cuda.runtime.getDeviceCount() < 2:
+    if backend_name() != "cuda" or cuda().cuda.runtime.getDeviceCount() < 2:
         pytest.skip("Two CUDA devices required.")
     rng = np.random.default_rng(820)
     for block in blocks:
@@ -418,7 +420,7 @@ def test_distributed_eigensolver(blocks):
     ],
 )
 def test_distributed_lbte(si, monkeypatch, capsys, wte, reducible, pinv, method):
-    if cupy().cuda.runtime.getDeviceCount() < 2:
+    if backend_name() != "cuda" or cuda().cuda.runtime.getDeviceCount() < 2:
         pytest.skip("Two CUDA devices required.")
     results = []
     for mode in ("single", "mg"):

@@ -17,7 +17,7 @@ from phono3py.conductivity.utils import (
 )
 from phonopy.physical_units import get_physical_units
 
-from phono3py_gpu.backend import batch_size, cupy, host
+from phono3py_gpu.backend import batch_size, host, xp
 from phono3py_gpu.kappa import effective_gamma
 
 # Threshold in THz below which two modes are considered degenerate and treated
@@ -45,7 +45,7 @@ def _get_conversion_factor_WTE(volume: float) -> float:
 
 def pair_contributions(f, g, cv, vv, cutoff, conversion):
     """WTE mode pairs with optional q batches; g is a half width in THz."""
-    cp = cupy()
+    cp = xp()
     f, g, cv, vv = (cp.asarray(x) for x in (f, g, cv, vv))
     omega = f * get_physical_units().THzToEv
     width = g * 2 * get_physical_units().THzToEv
@@ -122,14 +122,14 @@ class GPUWignerRTAKappaSolver:
         self._kappa_C = np.sum(self._mode_kappa_C, axis=(2, 3, 4)) / num_mesh_points
 
     def _compute_mode_kappa(self, aggregates: GridPointAggregates) -> None:
-        cp = cupy()
+        cp = xp()
         gamma = effective_gamma(aggregates)
         ns, nt, nq, nb = gamma.shape
         # Bound pair tensors and reduction temporaries, including complex vv.
         try:
             step = batch_size(256 * ns * nt * nb**2, maximum=64)
         except MemoryError:
-            # The original per-q path can still reuse cached CuPy allocations.
+            # The original per-q path can still reuse cached device allocations.
             step = 1
         for start in range(0, nq, step):
             selected = slice(start, start + step)
@@ -481,7 +481,7 @@ class GPUWignerLBTEKappaSolver:
         i_sigma: int,
         i_temp: int,
     ) -> None:
-        cp = cupy()
+        cp = xp()
         if self._mode_kappa_C is None:
             return
         total = cp.zeros(6)

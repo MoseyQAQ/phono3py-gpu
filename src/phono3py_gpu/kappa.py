@@ -3,11 +3,11 @@
 import numpy as np
 from phono3py.conductivity.kappa_solvers import RTAKappaSolver
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import host, xp
 
 
 def effective_gamma(aggregates):
-    cp = cupy()
+    cp = xp()
     gamma = cp.asarray(aggregates.gamma).copy()
     if aggregates.gamma_isotope is not None:
         gamma += cp.asarray(aggregates.gamma_isotope)[:, None]
@@ -20,7 +20,7 @@ def effective_gamma(aggregates):
 
 class GPURTAKappaSolver(RTAKappaSolver):
     def finalize(self, aggregates):
-        cp = cupy()
+        cp = xp()
         settings = self._kappa_settings
         g = effective_gamma(aggregates)
         cv = cp.asarray(aggregates.mode_heat_capacities)

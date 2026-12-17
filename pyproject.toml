@@ -24,6 +24,7 @@ Issues = "https://github.com/MoseyQAQ/phono3py-gpu/issues"
 cuda11 = ["cupy-cuda11x>=13.6,<14"]
 cuda12 = ["cupy-cuda12x>=13.6"]
 cuda13 = ["cupy-cuda13x>=13.6"]
+opencl = ["pyopencl>=2024.1"]
 test = ["pytest>=8"]
 
 [project.entry-points."phono3py.conductivity"]
@@ -33,7 +34,7 @@ GPU = "phono3py_gpu:register"
 where = ["src"]
 
 [tool.setuptools.package-data]
-phono3py_gpu = ["kernels/*.cu"]
+phono3py_gpu = ["kernels/*.cu", "kernels/opencl/*.cl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

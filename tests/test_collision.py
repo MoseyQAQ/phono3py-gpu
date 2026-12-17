@@ -10,7 +10,7 @@ from phono3py.conductivity.collision_matrix_kernel import (
 )
 
 from phono3py_gpu import collision
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import backend_name, host, xp
 
 
 @pytest.mark.parametrize("reducible", [False, True])
@@ -97,7 +97,9 @@ def test_resident_collision(si, monkeypatch, reducible, solver, inplace, star):
 
 @pytest.mark.parametrize("order", ["C", "F"])
 def test_device_eigh(order):
-    cp = cupy()
+    if backend_name() != "cuda":
+        pytest.skip("In-place cuSOLVER eigh requires the CUDA backend.")
+    cp = xp()
     a = np.random.default_rng(7).normal(size=(259, 259))
     matrix = a + a.T
     device = cp.array(matrix, order=order)
@@ -115,7 +117,7 @@ def test_device_eigh(order):
 def test_collision_symmetrization(order):
     from phono3py_gpu.backend import kernel
 
-    cp = cupy()
+    cp = xp()
     matrix = np.random.default_rng(3).normal(size=(259, 259))
     device = cp.array(matrix, order=order)
     kernel("collision.cu", "symmetrize_collision")(

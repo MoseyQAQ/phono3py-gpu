@@ -4,7 +4,7 @@ import numpy as np
 from phonopy.phonon.grid import get_neighboring_grid_points
 from phonopy.phonon.tetrahedron_method import get_tetrahedra_relative_gr_grid_address
 
-from phono3py_gpu.backend import cupy, kernel
+from phono3py_gpu.backend import backend_name, kernel, xp
 
 MIN_SHARED_FREQUENCIES = 24
 
@@ -34,7 +34,7 @@ class TetrahedronTopology:
 
 def average_axis(values, ids, axis, minimum=False):
     """Average or AND-mask each complete degenerate block, in place."""
-    cp = cupy()
+    cp = xp()
     for identifier in np.unique(ids):
         indices = np.flatnonzero(ids == identifier)
         if len(indices) < 2:
@@ -56,7 +56,7 @@ def average_batches(values, ids, axis, batch_axis, minimum=False):
     Upstream ids contain each group's first band index, with shape (batch, band).
     A single row shares the same degeneracy groups across all batches.
     """
-    cp = cupy()
+    cp = xp()
     kernel("degeneracy.cu", "minimum_groups" if minimum else "average_groups")(
         ((values.size + 127) // 128,),
         (128,),
@@ -74,7 +74,7 @@ def average_batches(values, ids, axis, batch_axis, minimum=False):
 
 def channel_bounds(frequencies, vertices):
     """Extrema over all tetrahedron vertices, reused by the initial-band tiles."""
-    cp = cupy()
+    cp = xp()
     nt, _, nth, _ = vertices.shape
     nb = frequencies.shape[1]
     bounds = cp.empty((4, nt, nb, nb), dtype=cp.float64)
@@ -105,7 +105,7 @@ def weights(
     bounds=None,
 ):
     """Return device (g, g_zero), in the upstream channel and band order."""
-    cp = cupy()
+    cp = xp()
     f0 = cp.asarray(frequency_points)
     nb = frequencies.shape[1]
     nf = f0.shape[-1]
@@ -136,7 +136,7 @@ def weights(
     else:
         if vertices is None:
             vertices = TetrahedronTopology(pp).vertices(triplets)
-        shared = nf >= MIN_SHARED_FREQUENCIES
+        shared = nf >= MIN_SHARED_FREQUENCIES and backend_name() == "cuda"
         if shared and bounds is None:
             bounds = channel_bounds(frequencies, vertices)
         g = cp.empty((nc, *shape))

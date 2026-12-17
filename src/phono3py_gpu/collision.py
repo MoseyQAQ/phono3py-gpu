@@ -10,7 +10,16 @@ from phono3py.conductivity.collision_matrix_kernel import (
 from phono3py.phonon.degeneracy import average_over_degenerate_sets
 from phonopy.physical_units import get_physical_units
 
-from phono3py_gpu.backend import cupy, eigh, host, kernel, report_devices
+from phono3py_gpu.backend import (
+    backend_name,
+    cuda,
+    current_device,
+    eigh,
+    host,
+    kernel,
+    report_devices,
+    xp,
+)
 from phono3py_gpu.integration import average_axis
 
 INPLACE_EIGH_BYTES = 256 * 2**20
@@ -18,7 +27,7 @@ INPLACE_EIGH_BYTES = 256 * 2**20
 
 def _upload_collision(matrix):
     """Upload directly into column-major storage with bounded staging memory."""
-    cp = cupy()
+    cp = cuda()
     n = len(matrix)
     vectors = cp.empty((n, n), dtype=cp.float64, order="F")
     for start in range(0, n, 256):
@@ -30,7 +39,7 @@ def eigh_collision(matrix):
     """Diagonalize FP64 input, overwriting column-major device input in place."""
     from cupy_backends.cuda.libs import cublas, cusolver
 
-    cp = cupy()
+    cp = cuda()
     n = len(matrix)
     vectors = (
         cp.asfortranarray(matrix)
@@ -84,6 +93,8 @@ class GPUCollisionMixin:
         mode = os.environ.get("PHONO3PY_GPU_LBTE_SOLVER", "single")
         if mode not in ("single", "mg"):
             raise ValueError("PHONO3PY_GPU_LBTE_SOLVER must be single or mg.")
+        if mode == "mg" and backend_name() != "cuda":
+            raise ValueError("PHONO3PY_GPU_LBTE_SOLVER=mg requires the CUDA backend.")
         self._distributed = mode == "mg"
         self._distributed_factor = None
         self.eigensolver_stats = []
@@ -115,7 +126,7 @@ class GPUCollisionMixin:
 
     def _device_collision_matrix(self, s, t, weights):
         """Prepare one sigma/temperature and retain its matrix for the solve."""
-        cp = cupy()
+        cp = xp()
         n = self._get_symmetrization_size()
         source = self._collision_matrix[s, t].reshape(n, n)
         flat = cp.asarray(source)
@@ -157,7 +168,7 @@ class GPUCollisionMixin:
         return flat.T if flat.nbytes >= INPLACE_EIGH_BYTES else flat
 
     def _average_collision_matrix_by_degeneracy(self):
-        cp = cupy()
+        cp = xp()
         ir = isinstance(self, IrreducibleCollisionMatrixKernel)
         groups = list(
             self._iter_ir_degenerate_ids() if ir else self._iter_mesh_degenerate_ids()
@@ -186,7 +197,7 @@ class GPUCollisionMixin:
             self._collision_matrix[s, t] = host(matrix)
 
     def _symmetrize_collision_matrix(self):
-        cp = cupy()
+        cp = xp()
         n = self._get_symmetrization_size()
         for s, t in self._iter_sigma_temp():
             if self._distributed:
@@ -205,7 +216,7 @@ class GPUCollisionMixin:
             )
 
     def _iter_kappa_at_sigmas(self, weights):
-        cp = cupy()
+        cp = xp()
         n = self._get_symmetrization_size()
         solver = self._get_colmat_solver()
         report = self._log_level
@@ -222,7 +233,7 @@ class GPUCollisionMixin:
             if report:
                 from phono3py_gpu.multigpu import devices
 
-                ids = devices() if self._distributed else [cp.cuda.runtime.getDevice()]
+                ids = devices() if self._distributed else [current_device()]
                 note = " (cuSOLVERMg)" if self._distributed else ""
                 report_devices(f"{self._transport} global solve", ids, note)
                 report = False
@@ -241,7 +252,7 @@ class GPUCollisionMixin:
                 self._gpu_inverse = cp.linalg.pinv(matrix, rcond=1e-15)
                 stored = self._gpu_inverse
             else:
-                if matrix.nbytes >= INPLACE_EIGH_BYTES:
+                if matrix.nbytes >= INPLACE_EIGH_BYTES and backend_name() == "cuda":
                     self._gpu_eigenvalues, self._gpu_eigenvectors = eigh_collision(
                         matrix
                     )
@@ -298,7 +309,7 @@ class GPUCollisionMixin:
             factor.close()
 
     def _solve_Y(self, solver, v, X, i_sigma, i_temp):
-        cp = cupy()
+        cp = xp()
         ir = isinstance(self, IrreducibleCollisionMatrixKernel)
         if self._distributed_factor is not None:
             factor = self._distributed_factor
@@ -327,7 +338,7 @@ class GPUCollisionMixin:
         return host(y.reshape(-1, 3))
 
     def _get_X(self, i_temp, weights):
-        cp = cupy()
+        cp = xp()
         t = self._kappa_settings.temperatures[i_temp]
         f = cp.asarray(self._get_X_frequencies())
         u = get_physical_units()
@@ -345,7 +356,7 @@ class GPUCollisionMixin:
         )
 
     def _set_mode_kappa(self, mode_kappa, X, Y, num_grid_points, i_sigma, i_temp):
-        cp = cupy()
+        cp = xp()
         nb = self._frequencies.shape[1]
         x, y = (cp.asarray(a).reshape(num_grid_points, nb, 3) for a in (X, Y))
         tensor = cp.zeros((num_grid_points, nb, 3, 3))
@@ -370,7 +381,7 @@ class GPUIrreducibleCollisionKernel(
     GPUCollisionMixin, IrreducibleCollisionMatrixKernel
 ):
     def _get_collision_weights(self):
-        cp = cupy()
+        cp = xp()
         weights = self._get_ir_weights()
         w = cp.asarray(weights)
         for s, t in self._iter_sigma_temp():
@@ -390,7 +401,7 @@ class GPUIrreducibleCollisionKernel(
 
 class GPUReducibleCollisionKernel(GPUCollisionMixin, ReducibleCollisionMatrixKernel):
     def _expand_device_collisions(self, matrix, rot_grid_points):
-        rotations = cupy().asarray(rot_grid_points)
+        rotations = xp().asarray(rot_grid_points)
         for gp in self._ir_gr_grid_points:
             multiplicity = np.count_nonzero(rot_grid_points[:, gp] == gp)
             source = matrix[gp].copy() / multiplicity
@@ -400,7 +411,7 @@ class GPUReducibleCollisionKernel(GPUCollisionMixin, ReducibleCollisionMatrixKer
 
     def _expand_collisions(self, ir_gr_grid_points, rot_grid_points):
         """Expand collision rows on device using upstream integer rotation maps."""
-        cp = cupy()
+        cp = xp()
         rotations = cp.asarray(rot_grid_points)
         for s, t in self._iter_sigma_temp():
             if self._distributed:
