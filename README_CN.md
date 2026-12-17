@@ -116,7 +116,7 @@ CPU：AMD Ryzen Threadripper PRO 5995WX（8 线程）；GPU：NVIDIA Tesla V100�
 | ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
 | ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
-[我们的论文](https://arxiv.org/abs/2612.25708)给出了 103 种材料的基准测试结果，并展示了复杂晶体的输运计算，最大超胞含 320 个原子。
+[论文](https://arxiv.org/abs/2612.25708)中有更加详细的测试。
 
 ## 帮助与贡献
 

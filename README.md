@@ -116,7 +116,7 @@ CPU: AMD Ryzen Threadripper PRO 5995WX (8 threads). GPU: NVIDIA Tesla V100 (16 G
 | ABO · LBTE | 60 | 6×6×5 | 301.8 | 11.9 | 10.1 | 9.3 |
 | ABO · WTE-RTA | 60 | 6×6×5 | 266.2 | 9.1 | 7.5 | 6.6 |
 
-For comprehensive benchmarks across 103 materials and applications to complex crystals with up to 320 atoms per supercell, see our [paper](https://arxiv.org/abs/2612.25708).
+For comprehensive benchmarks, please see our [paper](https://arxiv.org/abs/2612.25708).
 
 ## Help and contributing
 
