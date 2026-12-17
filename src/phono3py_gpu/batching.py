@@ -1,14 +1,14 @@
 """Experimental interleaved q batches for three-phonon scattering.
 
-Integer symmetry metadata is prepared sequentially on the host. Each CUDA
-interaction batch contains triplets from several initial q points.
+Integer symmetry metadata is prepared sequentially on the host. Each interaction
+batch contains triplets from several initial q points.
 """
 
 import numpy as np
 from phono3py.conductivity.grid_point_data import ScatteringResult
 from phono3py.conductivity.lbte_collision_solver import LBTECollisionResult
 
-from phono3py_gpu.backend import cupy, host, kernel
+from phono3py_gpu.backend import host, kernel, xp
 from phono3py_gpu.integration import sigma_weights
 from phono3py_gpu.scattering import (
     add_collision_rows,
@@ -26,7 +26,7 @@ def compute_q_batch(solver, grid_points, collision=False, *, last_batch=True):
     Full/read/averaged pp and detailed file output use the original solver path.
     This routine returns the same per-q result objects as the upstream solvers.
     """
-    cp = cupy()
+    cp = xp()
     engine, pp = solver.engine, solver._pp
     retain_pp = collision and last_batch and solver.retain_pp
     if engine.streamed:

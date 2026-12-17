@@ -6,7 +6,7 @@ from itertools import combinations_with_replacement
 import numpy as np
 from phono3py.phonon3 import fc3 as upstream
 
-from phono3py_gpu.backend import kernel
+from phono3py_gpu.backend import backend_name, kernel
 
 reference_constrained_fc2 = upstream._get_constrained_fc2
 reference_solve_fc3 = upstream._solve_fc3
@@ -43,8 +43,14 @@ def _available_cupy():
 
 
 def _gpu(work_bytes):
+    # The cutoff path uses CuPy's device allocator and its bounded transfers.
     cp = _available_cupy()
     if cp is None:
+        return None
+    try:
+        if backend_name() != "cuda":
+            return None
+    except RuntimeError:
         return None
     free = cp.cuda.runtime.memGetInfo()[0] + cp.get_default_memory_pool().free_bytes()
     return cp if work_bytes < free * 0.8 else None

@@ -1,4 +1,4 @@
-"""Importing the plugin must not acquire a CUDA context."""
+"""Importing the plugin must not import a device runtime or acquire a context."""
 
 import os
 import subprocess
@@ -24,6 +24,7 @@ assert fc3._get_constrained_fc2 is constrained_fc2
 assert fc3.get_drift_fc3 is get_drift_fc3 is drift_fc3
 assert reference_drift is not drift_fc3
 assert "cupy" not in sys.modules
+assert "pyopencl" not in sys.modules
 """
     subprocess.run(
         [sys.executable, "-c", code],

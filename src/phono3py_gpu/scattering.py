@@ -11,13 +11,13 @@ from phono3py.file_IO import read_pp_from_hdf5
 from phono3py.phonon3.imag_self_energy import ImagSelfEnergy
 from phonopy.physical_units import get_physical_units
 
-from phono3py_gpu.backend import cupy, host, kernel
+from phono3py_gpu.backend import free_bytes, host, kernel, xp
 from phono3py_gpu.integration import channel_bounds, sigma_weights
 
 
 def average_initial(values, pp, gp):
     """Average fully selected degenerate subspaces in upstream band order."""
-    cp = cupy()
+    cp = xp()
     ids = pp.phonons.degenerate_ids[gp]
     for identifier in np.unique(ids):
         full = np.flatnonzero(ids == identifier)
@@ -28,7 +28,7 @@ def average_initial(values, pp, gp):
 
 
 def occupations(frequency, temperature, cutoff):
-    cp = cupy()
+    cp = xp()
     if temperature <= 0:
         return cp.zeros_like(frequency)
     u = get_physical_units()
@@ -37,8 +37,8 @@ def occupations(frequency, temperature, cutoff):
 
 
 def linewidth_detail(engine, triplets, strength, g, temperature, occupation=None):
-    """Unweighted per-triplet gamma in THz, with one fused CUDA kernel."""
-    cp = cupy()
+    """Unweighted per-triplet gamma in THz, with one fused device kernel."""
+    cp = xp()
     if occupation is None:
         occupation = occupations(
             engine.frequencies, temperature, engine.pp.cutoff_frequency
@@ -82,7 +82,7 @@ def collision_layout(solver):
 
 def reduce_collision(strength, g, inv_sinh, triplets, unit):
     """Reduce both scattering directions to a (2, triplet, band0, band) tensor."""
-    cp = cupy()
+    cp = xp()
     nt, nb0, nb = strength.shape[:3]
     reduced = cp.empty((2, nt, nb0, nb))
     kernel("scattering.cu", "collision_reduce")(
@@ -139,9 +139,7 @@ def sigma_groups(engine, sigmas, row_bytes=0, reuse=True):
         bands = engine.band_block if engine.streamed else len(engine.pp.band_indices)
         elements = engine.batch_size * bands * engine.nb**2
         per_sigma = 25 * elements + row_bytes  # Three FP64 channels and a byte mask.
-        width = max(
-            1, min(len(sigmas), cupy().cuda.runtime.memGetInfo()[0] // 4 // per_sigma)
-        )
+        width = max(1, min(len(sigmas), free_bytes() // 4 // per_sigma))
     for first in range(0, len(sigmas), width):
         yield range(first, min(first + width, len(sigmas)))
 
@@ -157,7 +155,7 @@ def interaction_batches(
     averaged=None,
 ):
     """Yield device weights and interactions without a full-triplet tensor."""
-    cp = cupy()
+    cp = xp()
     pp = engine.pp
     triplets = pp.get_triplets_at_q()[0]
     gp = triplets[0, 0]
@@ -247,7 +245,7 @@ def interaction_batches(
 
 
 class GPUScatteringSolver(RTAScatteringSolver):
-    """Upstream RTA solver contract with a shared CUDA interaction engine."""
+    """Upstream RTA solver contract with a shared GPU interaction engine."""
 
     def __init__(self, *args, engine, **kwargs):
         super().__init__(*args, **kwargs)
@@ -262,7 +260,7 @@ class GPUScatteringSolver(RTAScatteringSolver):
         return False
 
     def compute(self, grid_point, averaged_pp_interaction=None):
-        cp = cupy()
+        cp = xp()
         pp = self._pp
         self.engine.set_grid_point(grid_point)
         triplets, multiplicities = pp.get_triplets_at_q()[:2]
@@ -353,7 +351,7 @@ class GPUCollisionSolver(LBTECollisionSolver):
             for t in self._temperatures
         ]
 
-        cp = cupy()
+        cp = xp()
         u = get_physical_units()
         valid = engine.frequencies > engine.pp.cutoff_frequency
         f = cp.where(valid, engine.frequencies, 1)
@@ -365,7 +363,7 @@ class GPUCollisionSolver(LBTECollisionSolver):
         ]
 
     def compute(self, grid_point):
-        cp = cupy()
+        cp = xp()
         pp, collision = self._pp, self._collision
         collision.set_grid_point(grid_point)
         triplets, multiplicities = pp.get_triplets_at_q()[:2]

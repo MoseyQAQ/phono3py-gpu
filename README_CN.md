@@ -3,10 +3,13 @@
 [English](README.md) | 简体中文
 
 - **phono3py 插件**，可直接沿用现有的 phono3py 工作流。
-- 使用 NVIDIA GPU 加速晶格热导率计算，支持**单卡和多卡并行**。
+- 提供 **CUDA (CuPy) 与 OpenCL (PyOpenCL) 两种后端**，用于晶格热导率计算。
+- 在 NVIDIA GPU 上通过 CUDA 支持**单卡和多卡并行**。
 - **部分基准算例加速约 10–50 倍**。
 
 ## 安装
+
+### CUDA（NVIDIA GPU）
 
 环境要求：
 
@@ -41,6 +44,26 @@ git clone https://github.com/MoseyQAQ/phono3py-gpu.git
 cd phono3py-gpu
 pip3 install '.[cuda12]'
 ```
+
+### OpenCL
+
+环境要求：
+
+- Python >=3.11
+- phono3py >=4.11.0
+- phonopy >=4.11.0
+- phonors >=0.9.0
+- PyOpenCL >=2024.1
+- 支持 FP64（`cl_khr_fp64`）的 OpenCL 1.2 设备
+
+```bash
+pip3 install 'phono3py-gpu[opencl]'
+```
+
+通过 `PHONO3PY_GPU_BACKEND` 选择后端（默认为 `auto`：先尝试 CUDA，再尝试
+OpenCL）。设置 `PHONO3PY_GPU_OPENCL_DEVICE` 为设备索引或设备名的一部分可指定
+OpenCL 设备。OpenCL 后端只使用单个设备，数组保存在主机内存中；详见
+[OpenCL 说明](docs/advanced.md#opencl-backend)。
 
 ## 快速开始
 
@@ -92,11 +115,13 @@ print(ph3.thermal_conductivity.kappa)
 
 插件已包含 WTE 功能，无需另外安装 phono3py-wte。
 
+两种后端均支持上表全部方法。多卡运行和分布式 `mg` LBTE 求解器仅支持 CUDA。
+
 如果需要在 GPU LBTE 或 WTE-LBTE 结束后用 Python 读取末 q 点的三声子相互作用强度，请设置 `PHONO3PY_GPU_RETAIN_PP=1`，详见[进阶文档](docs/advanced.md#performance-tuning)。
 
 ## 使用多张 GPU
 
-计算使用同一台机器上所有可见的 GPU。如需指定设备，在启动前设置 `CUDA_VISIBLE_DEVICES`；例如使用 GPU 0 和 1：
+CUDA 计算使用同一台机器上所有可见的 GPU。如需指定设备，在启动前设置 `CUDA_VISIBLE_DEVICES`；例如使用 GPU 0 和 1：
 
 ```bash
 CUDA_VISIBLE_DEVICES=0,1 phono3py --br --tt GPU --mesh 9 9 9 --ts 300 \

@@ -1,16 +1,16 @@
-"""FP64 dynamical matrices and analytical Cartesian derivatives on CUDA."""
+"""FP64 dynamical matrices and analytical Cartesian derivatives on a device."""
 
 import numpy as np
 from phonopy.harmonic.dynamical_matrix import DynamicalMatrixGL, DynamicalMatrixWang
 
-from phono3py_gpu.backend import batch_size, cupy, eigh
+from phono3py_gpu.backend import batch_size, eigh, xp
 
 
 class Harmonic:
     """Cache a snapshot of FC2, shortest vectors and NAC data on one device."""
 
     def __init__(self, dm):
-        cp = cupy()
+        cp = xp()
         self.dm = dm
         self.primitive = dm.primitive
         self.na = len(dm.primitive)
@@ -44,7 +44,7 @@ class Harmonic:
             self.gphase = phase[:, :, None] * phase[:, None, :].conj()
 
     def _phase(self, q, derivative=False):
-        cp = cupy()
+        cp = xp()
         values = cp.exp(2j * cp.pi * (q @ self.sv.T))
         if derivative:
             values = values[:, None, :] * (2j * cp.pi * (self.sv @ self.cell).T)[None]
@@ -62,7 +62,7 @@ class Harmonic:
 
     def matrices(self, qpoints, derivative=False, q_direction=None):
         """Return D(q), or dD/dq_cart, with q as the first axis."""
-        cp = cupy()
+        cp = xp()
         q = cp.asarray(qpoints, dtype=cp.float64).reshape(-1, 3)
         n = len(q)
         shape = (n, 3, self.nb, self.nb) if derivative else (n, self.nb, self.nb)
@@ -92,7 +92,7 @@ class Harmonic:
         return (result + result.swapaxes(-1, -2).conj()) * 0.5
 
     def _wang(self, q, q_direction):
-        cp = cupy()
+        cp = xp()
         qc = q @ self.recip.T
         if q_direction is not None:
             qc = cp.broadcast_to(cp.asarray(q_direction) @ self.recip.T, qc.shape)
@@ -118,7 +118,7 @@ class Harmonic:
         ]
 
     def _gonze(self, q, derivative, q_direction):
-        cp = cupy()
+        cp = xp()
         dm = self.dm
         # G summation is batched independently of q and atom pairs.
         Q = self.gs[None] + (q @ self.recip.T)[:, None]
@@ -189,7 +189,7 @@ class Harmonic:
         )
 
     def _gonze_real(self, q, derivative):
-        cp = cupy()
+        cp = xp()
         dm = self.dm
         shape = (
             (len(q), 3, self.na, 3, self.na, 3)
@@ -223,7 +223,7 @@ class Harmonic:
 
     def solve(self, qpoints, factor):
         """Solve a bounded batch and return frequencies and column eigenvectors."""
-        cp = cupy()
+        cp = xp()
         qpoints = np.asarray(qpoints).reshape(-1, 3)
         n = len(qpoints)
         freq = cp.empty((n, self.nb))
@@ -243,10 +243,10 @@ def prepare_phonons(pp):
     dependent. Frequencies exactly on tetrahedron vertices also require the
     same rounding convention. The inexpensive mesh eigensolutions therefore
     remain upstream; FC3 contraction, scattering, velocities, and LBTE solves
-    use CUDA. The standalone Harmonic.solve method supplies GPU eigensolutions
+    use the device backend. The standalone Harmonic.solve method supplies eigensolutions
     for callers that do not require this canonical convention.
     """
-    cp = cupy()
+    cp = xp()
     pp.nac_q_direction = None
     pp.run_phonon_solver_at_gamma()
     if not pp.phonon_all_done:

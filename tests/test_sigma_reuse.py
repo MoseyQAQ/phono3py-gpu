@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from phono3py_gpu.backend import cupy, host
+from phono3py_gpu.backend import host, xp
 from phono3py_gpu.interaction import InteractionKernel
 from phono3py_gpu.scattering import interaction_batches, sigma_groups
 
@@ -14,7 +14,7 @@ from phono3py_gpu.scattering import interaction_batches, sigma_groups
 @pytest.mark.parametrize("streamed", [False, True])
 @pytest.mark.parametrize("cutoff", [None, 3.0])
 def test_shared_projection_and_sigma_masks(si, streamed, cutoff, monkeypatch):
-    cp = cupy()
+    cp = xp()
     ph = deepcopy(si)
     ph.band_indices = [[4, 0, 2]]
     ph.mesh_numbers = [4] * 3
@@ -61,7 +61,6 @@ def test_shared_projection_and_sigma_masks(si, streamed, cutoff, monkeypatch):
 @pytest.mark.parametrize("q_batch", [1, 4])
 @pytest.mark.parametrize("limit", [1, 2])
 def test_bounded_sigma_collision_rows(si, q_batch, limit, monkeypatch):
-    cp = cupy()
     monkeypatch.setenv("PHONO3PY_GPU_Q_BATCH_SIZE", str(q_batch))
     monkeypatch.setenv("PHONO3PY_GPU_RETAIN_PP", "1")
     groups = []
@@ -72,8 +71,9 @@ def test_bounded_sigma_collision_rows(si, q_batch, limit, monkeypatch):
             25 * engine.batch_size * len(engine.pp.band_indices) * engine.nb**2
             + row_bytes
         )
-        with patch.object(
-            cp.cuda.runtime, "memGetInfo", return_value=(4 * limit * per_sigma, 2**34)
+        with patch(
+            "phono3py_gpu.scattering.free_bytes",
+            return_value=4 * limit * per_sigma,
         ):
             selected = list(sigma_groups(engine, sigmas, row_bytes, reuse))
         groups.extend(len(group) for group in selected)

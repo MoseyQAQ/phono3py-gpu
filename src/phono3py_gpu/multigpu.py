@@ -21,7 +21,8 @@ from pathlib import Path
 
 from phono3py.phonon3.triplets import get_nosym_triplets_at_q, get_triplets_at_q
 
-from phono3py_gpu.backend import cupy
+from phono3py_gpu.backend import devices as _backend_devices
+from phono3py_gpu.backend import use_device, xp
 
 
 def _write_snapshot(payload, stream):
@@ -64,8 +65,8 @@ def _load_snapshot(stream):
 
 
 def devices():
-    """Use every GPU visible to the CUDA runtime."""
-    return list(range(cupy().cuda.runtime.getDeviceCount()))
+    """Use every device visible to the active backend."""
+    return _backend_devices()
 
 
 def _exchange(process, value):
@@ -130,7 +131,7 @@ def _compute_task(solver, task, collision):
 def _serve_primary(device, solver, collision, tasks, results, cancelled, ready):
     """Reuse phonons on the primary GPU without copying the grid to a new process."""
     try:
-        cupy().cuda.Device(device).use()
+        use_device(device)
         start = time.perf_counter()
         solver.engine.fourier
         results.put(
@@ -304,8 +305,8 @@ def _worker():
     output, commands = sys.stdout.buffer, sys.stdin.buffer
     with redirect_stdout(sys.stderr):
         start = time.perf_counter()
-        cp = cupy()
-        cp.cuda.Device(int(sys.argv[1])).use()
+        cp = xp()
+        use_device(int(sys.argv[1]))
         with open(sys.argv[2], "rb") as stream:
             payload = _load_snapshot(stream)
         pp = payload["pp"]

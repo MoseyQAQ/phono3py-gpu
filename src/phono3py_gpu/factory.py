@@ -22,7 +22,12 @@ from phono3py.phonon3.collision_matrix import CollisionMatrix
 from phono3py.phonon3.interaction import Interaction
 
 from phono3py_gpu._wte import GPUWignerLBTEKappaSolver, GPUWignerRTAKappaSolver
-from phono3py_gpu.backend import batch_size, cupy, report_devices
+from phono3py_gpu.backend import (
+    batch_size,
+    current_device,
+    report_devices,
+    use_device,
+)
 from phono3py_gpu.batching import compute_q_batch
 from phono3py_gpu.collision import create_collision_matrix_kernel
 from phono3py_gpu.harmonic import prepare_phonons
@@ -165,7 +170,7 @@ class GPURTACalculator(GPUCalculatorMixin, RTACalculator):
                 if self._velocity_solver.wte
                 else "BTE-RTA conductivity sum"
             )
-            report_devices(stage, [cupy().cuda.runtime.getDevice()])
+            report_devices(stage, [current_device()])
         super()._finalize()
 
 
@@ -202,7 +207,7 @@ def make_rta(
     wte: bool = False,
 ) -> RTACalculator:
     """Build an RTACalculator from variant component factories."""
-    cupy().cuda.Device(devices()[0]).use()
+    use_device(devices()[0])
     harmonic, f, e = prepare_phonons(interaction)
     engine = InteractionKernel(interaction, f, e)
     _validate_wte(interaction, wte)
@@ -271,7 +276,7 @@ def make_lbte(
     wte: bool = False,
 ) -> LBTECalculator:
     """Build an LBTECalculator from variant component factories."""
-    cupy().cuda.Device(devices()[0]).use()
+    use_device(devices()[0])
     harmonic, f, e = prepare_phonons(interaction)
     engine = InteractionKernel(interaction, f, e)
     _validate_wte(interaction, wte)

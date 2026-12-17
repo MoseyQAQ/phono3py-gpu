@@ -6,7 +6,7 @@ from itertools import permutations
 import numpy as np
 from phono3py.phonon3.triplets import get_nosym_triplets_at_q, get_triplets_at_q
 
-from phono3py_gpu.backend import batch_size, cupy, kernel
+from phono3py_gpu.backend import batch_size, free_bytes, kernel, xp
 from phono3py_gpu.fourier import GPUFC3Transform
 from phono3py_gpu.integration import TetrahedronTopology
 
@@ -27,7 +27,7 @@ class InteractionKernel:
     """Share force constants and phonons between RTA, LBTE and WTE."""
 
     def __init__(self, pp, frequencies, eigenvectors):
-        cp = cupy()
+        cp = xp()
         self.pp = pp
         self.frequencies = frequencies
         self.eigenvectors = eigenvectors
@@ -61,7 +61,7 @@ class InteractionKernel:
             )
             pairs = int(sum(np.count_nonzero(pp._fc3_nonzero_indices[i]) for i in rows))
             resident = 272 * pairs + 16 * len(frequencies) * na * ns + 8 * (na**3 + 1)
-            available = max(0, cp.cuda.runtime.memGetInfo()[0] - resident)
+            available = max(0, free_bytes() - resident)
             capacity = min(maximum, available // 4 // (144 * self.nb**3))
             if capacity >= 2:
                 self.streamed = False
@@ -69,9 +69,7 @@ class InteractionKernel:
         if self.streamed:
             # One complex reciprocal tensor, plus FP64/complex projection and
             # integration tiles. Work on one triplet at a time in this layout.
-            self.band_block = initial_band_block(
-                self.nb, cp.cuda.runtime.memGetInfo()[0]
-            )
+            self.band_block = initial_band_block(self.nb, free_bytes())
             work_bytes = 16 * self.nb**3 + 128 * self.band_block * self.nb**2
             self.batch_size = batch_size(work_bytes, maximum=1)
         else:
@@ -111,7 +109,7 @@ class InteractionKernel:
 
     def project_slice(self, tensor, triplet, bands, zero):
         """Contract the three legs for a tile of initial bands in complex128."""
-        cp = cupy()
+        cp = xp()
         nb = self.nb
         q0, q1, q2 = triplet
         ids = cp.asarray(bands, dtype=cp.int64)
@@ -175,7 +173,7 @@ class InteractionKernel:
 
     def _pack_second_leg(self, grid_point, active, width):
         """Pack second-leg bands with nonzero weights, preserving band indices."""
-        cp = cupy()
+        cp = xp()
         nb0, nb = active.shape
         selected = cp.empty((nb0, nb), dtype=cp.int32)
         pair_map = cp.empty_like(selected)
@@ -201,8 +199,12 @@ class InteractionKernel:
 
     def _masked_projection(self, second, triplets, bands, zero):
         """Skip zero-support final-leg dot products before forming amplitudes."""
-        cp = cupy()
+        cp = xp()
         result = cp.empty((len(triplets), len(bands), self.nb, self.nb))
+        # The kernel reads ``second`` through explicit strides. NumPy's einsum
+        # may return a dense tensor with permuted axes, so compact it first and
+        # describe the layout of the array that is actually uploaded.
+        second = cp.ascontiguousarray(second)
         kernel("interaction.cu", "masked_projection")(
             ((result.size + 127) // 128,),
             (128,),
@@ -225,7 +227,7 @@ class InteractionKernel:
 
     def project(self, triplets, bands, zero=None):
         """Contract atom-first reciprocal FC3 without conjugating eigenvectors."""
-        cp = cupy()
+        cp = xp()
         n = len(triplets)
         reciprocal = self.fourier.transform(triplets)
         # (atom, atom, atom, cart, cart, cart) -> (component, component, component)
@@ -255,7 +257,7 @@ class InteractionKernel:
 
     def compute(self, triplets, zero=None):
         """Compute one bounded triplet batch, preserving q symmetrization."""
-        cp = cupy()
+        cp = xp()
         pp = self.pp
         bands = pp.band_indices
         if pp.constant_averaged_interaction is not None:

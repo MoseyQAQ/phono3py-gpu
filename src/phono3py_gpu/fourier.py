@@ -1,17 +1,27 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""FP64 CUDA FC3 Fourier transform for the shared GPU interaction engine.
+"""FP64 FC3 Fourier transform for the shared GPU interaction engine.
 
 The phase, multiplicity, pre-phase and r0-average conventions match phonors
-0.6.0. Each warp sums one atom triplet's 27 Cartesian components in the
+0.6.0. The 27 Cartesian components of one atom triplet are summed in the
 original supercell-pair order. No fast-math or frequency approximation is used.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 
 import numpy as np
+
+from phono3py_gpu.backend import (
+    backend_name,
+    cuda,
+    current_device,
+    kernel,
+    synchronize,
+    xp,
+)
 
 _KERNELS = r"""
 extern "C" __global__ void phases(
@@ -213,7 +223,7 @@ extern "C" __global__ void store_gemm(
 
 
 class GPUFC3Transform:
-    """Cache a snapshot of FC3 and BZ phases on the current CuPy device.
+    """Cache a snapshot of FC3 and BZ phases on the current backend device.
 
     Input FC3/mappings must remain unchanged for this object's lifetime.
     ``transform`` returns atom-first complex128 tensors on the device.
@@ -232,14 +242,20 @@ class GPUFC3Transform:
         qpoints,
         make_r0_average=True,
     ):
-        import cupy as cp
+        cp = xp()
+        self.cuda_module = cuda() if backend_name() == "cuda" else None
+        self.is_cuda = self.cuda_module is not None
 
         if fc3.dtype != np.float64:
             raise TypeError("GPU FC3 transform requires float64 force constants.")
         self.na, self.ns = len(p2s), len(s2p)
         self.average = bool(make_r0_average)
-        self.pool = cp.cuda.MemoryPool()
-        self.device = cp.cuda.Device().id
+        if self.is_cuda:
+            self.pool = self.cuda_module.cuda.MemoryPool()
+            self.device = current_device()
+        else:
+            self.pool = None
+            self.device = 0
         start = time.perf_counter()
         compact = fc3.shape[0] != fc3.shape[1]
         groups = [np.flatnonzero(s2p == p) for p in p2s]
@@ -270,7 +286,7 @@ class GPUFC3Transform:
             raise ValueError("PHONO3PY_GPU_FOURIER_TILE must be positive.")
         if self.method == "tiled" and self.tile > 32:
             raise ValueError("Tiled Fourier supports at most 32 triplets per block.")
-        with cp.cuda.using_allocator(self.pool.malloc):
+        with self._allocator():
             n_pairs = int(offsets[-1])
             self.fc = cp.empty((n_pairs, 32), dtype=cp.float64)
             self.pairs = cp.empty((n_pairs, 2), dtype=cp.int32)
@@ -281,24 +297,34 @@ class GPUFC3Transform:
                 j, k = js[keep], ks[keep]
                 packed = np.zeros((len(j), 32), dtype=np.float64)
                 packed[:, :27] = fc3[row, j, k].reshape(-1, 27)
-                self.fc[block].set(packed)
-                self.pairs[block].set(np.column_stack((j, k)))
-                self.shortest[block].set(
-                    np.asarray(all_shortest[a, j, k], dtype=np.int8)
+                self._assign(self.fc[block], packed)
+                self._assign(self.pairs[block], np.column_stack((j, k)))
+                self._assign(
+                    self.shortest[block],
+                    np.asarray(all_shortest[a, j, k], dtype=np.int8),
                 )
             self.offsets = cp.asarray(offsets, dtype=cp.int64)
             self.qpoints = cp.asarray(qpoints, dtype=cp.float64, order="C")
             self.origins = cp.asarray(svecs[multi[p2s, 0, 1]], order="C")
             self.phase = cp.empty((len(qpoints), self.na, self.ns), cp.complex128)
             # FP64 FMA is disabled to retain the native summation convention.
-            module = cp.RawModule(code=_KERNELS, options=("--fmad=false",))
-            phase_kernel = module.get_function("phases")
-            self.components_kernel = module.get_function("transform_components")
-            self.kernel = module.get_function("transform")
-            self.tiled_kernel = module.get_function("transform_tiled")
-            self.assemble = module.get_function("assemble")
-            self.phase_products = module.get_function("phase_products")
-            self.store_gemm = module.get_function("store_gemm")
+            if self.is_cuda:
+                module = cp.RawModule(code=_KERNELS, options=("--fmad=false",))
+                phase_kernel = module.get_function("phases")
+                self.components_kernel = module.get_function("transform_components")
+                self.kernel = module.get_function("transform")
+                self.tiled_kernel = module.get_function("transform_tiled")
+                self.assemble = module.get_function("assemble")
+                self.phase_products = module.get_function("phase_products")
+                self.store_gemm = module.get_function("store_gemm")
+            else:
+                phase_kernel = kernel("fourier.cu", "phases")
+                self.components_kernel = kernel("fourier.cu", "transform_components")
+                self.kernel = kernel("fourier.cu", "transform")
+                self.tiled_kernel = None
+                self.assemble = kernel("fourier.cu", "assemble")
+                self.phase_products = kernel("fourier.cu", "phase_products")
+                self.store_gemm = kernel("fourier.cu", "store_gemm")
             sv = cp.asarray(svecs, dtype=cp.float64, order="C")
             multiplicity = cp.asarray(multi, dtype=cp.int64, order="C")
             phase_kernel(
@@ -314,12 +340,23 @@ class GPUFC3Transform:
                     np.int32(len(qpoints)),
                 ),
             )
-            cp.cuda.get_current_stream().synchronize()
+            synchronize()
         self.setup_seconds = time.perf_counter() - start
+
+    def _allocator(self):
+        if self.is_cuda:
+            return self.cuda_module.cuda.using_allocator(self.pool.malloc)
+        return contextlib.nullcontext()
+
+    def _assign(self, target, value):
+        if self.is_cuda:
+            target.set(value)
+        else:
+            target[...] = value
 
     def components(self, triplet):
         """One reciprocal FC3 in component order, including all requested origins."""
-        import cupy as cp
+        cp = xp()
 
         nb = 3 * self.na
         tensor = cp.empty((nb, nb, nb), dtype=cp.complex128)
@@ -346,21 +383,21 @@ class GPUFC3Transform:
 
     def transform(self, triplets):
         """Transform a batch, returning a device tensor."""
-        import cupy as cp
+        cp = xp()
 
-        if cp.cuda.Device().id != self.device:
-            raise RuntimeError("GPU FC3 cache belongs to a different CUDA device.")
+        if current_device() != self.device:
+            raise RuntimeError("GPU FC3 cache belongs to a different device.")
         batch = len(triplets)
         shape = (batch, self.na, self.na, self.na, 3, 3, 3)
         if not batch:
-            return cp.empty(shape, dtype="complex128")
-        with cp.cuda.using_allocator(self.pool.malloc):
+            return cp.empty(shape, dtype=cp.complex128)
+        with self._allocator():
             ids = cp.asarray(triplets, dtype=cp.int64, order="C")
             legs = cp.empty((3 if self.average else 1, *shape), cp.complex128)
             result = cp.empty(shape, cp.complex128)
             if self.method == "gemm":
                 self._gemm(ids, legs, batch)
-            elif self.method == "tiled":
+            elif self.method == "tiled" and self.is_cuda:
                 tile = min(self.tile, batch) if self.na > 4 else self.tile
                 self.tiled_kernel(
                     (self.na**3, (batch + tile - 1) // tile, len(legs)),
@@ -379,7 +416,7 @@ class GPUFC3Transform:
                         np.int32(self.average),
                     ),
                 )
-            else:
+            elif self.is_cuda:
                 self.kernel(
                     ((self.na**3 + 3) // 4, batch, len(legs)),
                     (128,),
@@ -395,6 +432,26 @@ class GPUFC3Transform:
                         np.int32(self.ns),
                         np.int32(batch),
                         np.int32(self.average),
+                    ),
+                )
+            else:
+                total = len(legs) * batch * self.na**3 * 27
+                self.kernel(
+                    ((total + 127) // 128,),
+                    (128,),
+                    (
+                        self.fc,
+                        self.offsets,
+                        self.pairs,
+                        self.shortest,
+                        self.phase,
+                        ids,
+                        legs,
+                        np.int32(self.na),
+                        np.int32(self.ns),
+                        np.int32(batch),
+                        np.int32(self.average),
+                        np.int32(len(legs)),
                     ),
                 )
             self.assemble(
@@ -415,7 +472,7 @@ class GPUFC3Transform:
 
     def _gemm(self, ids, legs, batch):
         """Use FP64 batched GEMM with fixed phase tiles to limit cached allocations."""
-        import cupy as cp
+        cp = xp()
 
         atoms, tile, npair = self.na**3, self.tile, self.uniform_pairs
         fc = self.fc.reshape(atoms, npair, 32).swapaxes(1, 2)
